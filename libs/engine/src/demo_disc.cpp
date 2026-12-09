@@ -9,7 +9,6 @@
 #include <array>
 #include <chrono>
 #include <cmath>
-#include <cstdio>
 #include <thread>
 
 namespace dc::ripper {
@@ -44,9 +43,8 @@ DiscInfo demo_disc_info() {
     info.drive.revision = "1.0";
     info.pregaps.assign(kPregaps.begin(), kPregaps.end());
     for (std::size_t i = 0; i < info.isrcs.size(); ++i) {
-        std::array<char, 16> isrc{};
-        std::snprintf(isrc.data(), isrc.size(), "ZZDC026%05zu", i + 1);
-        info.isrcs[i] = isrc.data();
+        const std::string serial = std::to_string(i + 1);
+        info.isrcs[i] = "ZZDC026" + std::string(5 - serial.size(), '0') + serial;
     }
     info.gaps_scanned = true;
     info.scan_note.clear();
