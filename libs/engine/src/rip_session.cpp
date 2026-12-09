@@ -7,6 +7,7 @@
 #include <deckcast/cd/mmc.hpp>
 #include <deckcast/cd/rip_log.hpp>
 #include <deckcast/media/encode_queue.hpp>
+#include <deckcast/ripper/cover_art.hpp>
 #include <deckcast/ripper/cue_sheet.hpp>
 #include <deckcast/ripper/version.hpp>
 #include <deckcast/ripper/wav_writer.hpp>
@@ -178,12 +179,51 @@ const char* codec_name(const std::optional<media::Codec>& codec) {
     return "unknown";
 }
 
+/// Gives the CTDB lines of the log: the result of each track, or why there is none.
+std::string ctdb_log(const std::optional<cd::CtdbData>& ctdb, const RipReport& report) {
+    if (!ctdb) {
+        return "CTDB: not checked\n";
+    }
+    if (!ctdb->found) {
+        return "CTDB: the disc is not in the database\n";
+    }
+    if (!report.ctdb_found) {
+        return "CTDB: not checked, because the rip does not have all tracks\n";
+    }
+    std::string out = "CTDB: " + std::to_string(ctdb->entries.size()) + " entries\n";
+    for (const auto& t : report.tracks) {
+        if (!t.ctdb) {
+            continue;
+        }
+        std::array<char, 16> crc{};
+        std::snprintf(crc.data(), crc.size(), "%08X", static_cast<unsigned>(t.ctdb->crc));
+        std::string line = "  Track " + std::to_string(t.number) + ": CRC " + crc.data() + ", ";
+        if (!t.ctdb->checked) {
+            line += "too short to check";
+        } else if (t.ctdb->accurate()) {
+            line += "accurate (confidence " + std::to_string(t.ctdb->confidence) + " of " +
+                    std::to_string(t.ctdb->total) + ")";
+            if (t.ctdb->shift != 0) {
+                line += " with a shift of " + std::to_string(t.ctdb->shift) + " samples";
+            }
+        } else {
+            line += "not accurate (" + std::to_string(t.ctdb->total) + " rips in the database)";
+        }
+        out += line + "\n";
+    }
+    return out;
+}
+
 }  // namespace
 
 /// Checks each track.
 bool RipReport::ok() const noexcept {
+    if (!cdg_error.empty() || (cdg && cdg->dropped() > 0)) {
+        return false;
+    }
     return std::all_of(tracks.begin(), tracks.end(), [](const TrackResult& t) {
-        return t.secure() && t.encoded && (!t.accurate || t.accurate->accurate());
+        return t.secure() && t.encoded && (!t.accurate || t.accurate->accurate()) &&
+               (!t.ctdb || !t.ctdb->checked || t.ctdb->accurate());
     });
 }
 
@@ -191,7 +231,8 @@ bool RipReport::ok() const noexcept {
 /// track is ripped, then waits for the encodes and writes the CUE sheet and the log.
 Result<RipReport> rip_album(cd::SectorReader& reader, const DiscInfo& disc, const AlbumMetadata& album,
                             const RipSettings& settings, const std::optional<AccurateRipData>& accuraterip,
-                            const RipEvents& events, const std::atomic<bool>* cancel) {
+                            const RipEvents& events, const std::atomic<bool>* cancel,
+                            const std::optional<cd::CtdbData>& ctdb) {
     const auto& toc = disc.toc;
     const auto audio = toc.audio_tracks();
     if (audio.empty()) {
@@ -278,6 +319,12 @@ Result<RipReport> rip_album(cd::SectorReader& reader, const DiscInfo& disc, cons
         }
     });
 
+    // The CTDB check needs the audio of all tracks, in order.
+    std::optional<cd::CtdbAccumulator> ctdb_sum;
+    if (ctdb && ctdb->found && needed.size() == plan.size()) {
+        ctdb_sum.emplace(toc);
+    }
+
     Router router(files);
     for (const std::size_t k : needed) {
         const std::size_t toc_index = plan[k].toc_index;
@@ -294,7 +341,13 @@ Result<RipReport> rip_album(cd::SectorReader& reader, const DiscInfo& disc, cons
         };
         auto ripped = cd::rip_track(
             reader, toc, toc_index, settings.rip,
-            [&](std::span<const std::uint8_t> data) { return router.write(data); }, progress);
+            [&](std::span<const std::uint8_t> data) {
+                if (ctdb_sum) {
+                    ctdb_sum->add(data);
+                }
+                return router.write(data);
+            },
+            progress);
         if (!ripped.ok()) {
             return ripped.error();
         }
@@ -346,11 +399,41 @@ Result<RipReport> rip_album(cd::SectorReader& reader, const DiscInfo& disc, cons
         report.tracks.push_back(std::move(f.result));
     }
 
+    if (ctdb_sum && ctdb_sum->complete()) {
+        report.ctdb_found = true;
+        for (const auto& m : ctdb_sum->match(*ctdb)) {
+            for (auto& t : report.tracks) {
+                if (t.number == m.number) {
+                    t.ctdb = m;
+                }
+            }
+        }
+    }
+
     // The CUE sheet and the log go into the folder of the first file, named after the album.
     const auto folder = report.tracks.front().output.parent_path();
     auto stem = media::expand_output_template("{album}", track_tags(album, report.tracks.front().number, track_total),
                                               name_codec);
     const std::string base = stem.ok() ? stem.value().stem().string() : std::string("Rip");
+
+    // The cover: in the tags of each encoded file, and as a file in the folder.
+    if (album.cover && !album.cover->data.empty()) {
+        if (settings.codec) {
+            for (const auto& t : report.tracks) {
+                if (!t.encoded || !t.encode_error.empty()) {
+                    continue;
+                }
+                if (auto ok = embed_cover(t.output, *album.cover); !ok.ok() && report.cover_error.empty()) {
+                    report.cover_error = ok.error().message;
+                }
+            }
+        }
+        if (auto file = write_cover_file(folder, *album.cover, settings.overwrite); file.ok()) {
+            report.cover = file.value();
+        } else if (report.cover_error.empty()) {
+            report.cover_error = file.error().message;
+        }
+    }
     const bool all_tracks = static_cast<int>(report.tracks.size()) == track_total;
 
     if (settings.write_cue && all_tracks) {
@@ -403,6 +486,13 @@ Result<RipReport> rip_album(cd::SectorReader& reader, const DiscInfo& disc, cons
         report.log_text += "Catalogue number: " + disc.mcn + "\n";
     }
     report.log_text += "Output format: " + std::string(codec_name(settings.codec)) + "\n";
+    report.log_text += ctdb_log(ctdb, report);
+    if (!report.cover.empty()) {
+        report.log_text += "Cover: " + report.cover.filename().string() + "\n";
+    }
+    if (!report.cover_error.empty()) {
+        report.log_text += "Cover failed: " + report.cover_error + "\n";
+    }
     for (const auto& t : report.tracks) {
         if (!t.encode_error.empty()) {
             report.log_text += "Track " + std::to_string(t.number) + " encode failed: " + t.encode_error + "\n";
@@ -415,6 +505,69 @@ Result<RipReport> rip_album(cd::SectorReader& reader, const DiscInfo& disc, cons
         }
     }
     return report;
+}
+
+/// Maps each track of the rip to its .cdg file, then rips the packs of the sectors of its file.
+Result<CdgReport> rip_cdg_files(RawSectorReader& reader, const DiscInfo& disc, const RipReport& rip,
+                                const RipSettings& settings, const std::function<void(int, double)>& progress,
+                                const std::atomic<bool>* cancel) {
+    if (!disc.cdg) {
+        return fail(ErrorCode::invalid_argument, "The disc has no CD+G graphics");
+    }
+    if (rip.tracks.empty()) {
+        return fail(ErrorCode::invalid_argument, "The rip has no track");
+    }
+    std::vector<TrackFile> files;
+    std::vector<std::filesystem::path> outputs;
+    for (const auto& t : rip.tracks) {
+        files.push_back(t.plan);
+        outputs.push_back(cdg_file_for(t.output));
+    }
+    CdgSettings cdg;
+    cdg.overwrite = settings.overwrite;
+    std::function<void(std::size_t, double)> each;
+    if (progress) {
+        each = [&](std::size_t f, double p) { progress(files[f].number, p); };
+    }
+    return rip_cdg(reader, disc.toc, *disc.cdg, files, outputs, cdg, each, cancel);
+}
+
+/// Expands the folder part of the name pattern, then adds the album title (or the disc kind and a
+/// TOC number) as the name.
+Result<std::filesystem::path> image_path(const RipSettings& settings, const AlbumMetadata& album,
+                                         const DiscInfo& disc) {
+    AlbumMetadata named = album;
+    if (named.title.empty()) {
+        std::uint32_t id = 2166136261U;  // FNV-1a of the track starts and the lead-out.
+        auto mix = [&id](std::int32_t v) {
+            for (int b = 0; b < 4; ++b) {
+                id = (id ^ ((static_cast<std::uint32_t>(v) >> (8 * b)) & 0xFFU)) * 16777619U;
+            }
+        };
+        for (const auto& t : disc.toc.tracks) {
+            mix(t.lba);
+        }
+        mix(disc.toc.leadout);
+        std::array<char, 16> hex{};
+        std::snprintf(hex.data(), hex.size(), "%08X", static_cast<unsigned>(id));
+        named.title = disc.kind() + " " + hex.data();
+    }
+    const int first = disc.toc.tracks.empty() ? 1 : disc.toc.tracks.front().number;
+    const auto tags = track_tags(named, first, static_cast<int>(disc.toc.tracks.size()));
+    const auto pattern = std::filesystem::path(settings.name_pattern).parent_path();
+    std::filesystem::path folder = settings.output_dir;
+    if (!pattern.empty()) {
+        auto expanded = media::expand_output_template(pattern.generic_string() + "/x", tags, media::Codec::flac);
+        if (!expanded.ok()) {
+            return expanded.error();
+        }
+        folder /= expanded.value().parent_path();
+    }
+    auto name = media::expand_output_template("{album}", tags, media::Codec::flac);
+    if (!name.ok()) {
+        return name.error();
+    }
+    return folder / (name.value().stem().string() + ".bin");
 }
 
 }  // namespace dc::ripper

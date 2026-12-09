@@ -34,6 +34,9 @@ struct Options {
     RipSettings settings;    ///< The rip settings.
     bool musicbrainz{true};  ///< Look up the album at MusicBrainz.
     bool accuraterip{true};  ///< Get the AccurateRip database file.
+    bool ctdb{true};         ///< Look up the disc in the CUETools database (CTDB).
+    bool image{false};       ///< Rip a disc image (BIN, CUE and SUB) and no track files.
+    bool image_sub{true};    ///< Write the SUB file of a disc image.
     /// The database for the files and the rip record: nothing (the default) uses no database and writes
     /// the files only, kSharedLibrary uses the shared DeckCast library, and other text is a SQLite file.
     std::optional<std::string> database;

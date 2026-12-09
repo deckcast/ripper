@@ -15,6 +15,7 @@
 #include <deckcast/cd/mmc.hpp>
 #include <deckcast/cd/toc.hpp>
 #include <deckcast/net/metadata.hpp>
+#include <deckcast/ripper/karaoke.hpp>
 
 #include <cstdint>
 #include <optional>
@@ -36,11 +37,16 @@ struct DiscInfo {
     cd::AccurateRipId accuraterip;      ///< The AccurateRip disc identity.
     std::string musicbrainz_id;         ///< The MusicBrainz disc ID.
     std::uint32_t freedb_id{0};         ///< The freedb disc ID.
+    std::optional<CdgFormat> cdg;       ///< The CD+G format, when the disc has CD+G graphics.
 
     /// Gives the number of the first audio track, or 0 when there is none.
     [[nodiscard]] int first_audio_track() const;
     /// Gives the number of audio tracks.
     [[nodiscard]] int audio_track_count() const;
+    /// Tells if the disc needs an image rip: it has no audio track, or it is a CD-i disc.
+    [[nodiscard]] bool needs_image() const;
+    /// Gives a short English name of the kind of disc, for example "Audio CD", "CD+G", "CD-i" or "Data CD".
+    [[nodiscard]] std::string kind() const;
 };
 
 /// Makes the MusicBrainz TOC of a disc: the audio tracks of the first session, with the 150-sector
@@ -55,8 +61,9 @@ struct DiscInfo {
                                              std::optional<cd::CdText> cd_text, const cd::ScanOptions& scan = {},
                                              const cd::CopyProgress& progress = {});
 
-/// Reads the disc in a drive: the drive identity, the best TOC, the CD-TEXT and the Q sub-channel
-/// scan. It fails with the error of the drive (not_found when there is no disc), and like identify_disc().
+/// Reads the disc in a drive: the drive identity, the best TOC, the CD-TEXT, the Q sub-channel
+/// scan and the CD+G check (detect_cdg()). It fails with the error of the drive (not_found when there is no disc), and
+/// like identify_disc().
 [[nodiscard]] Result<DiscInfo> read_disc(cd::Drive& drive, const cd::ScanOptions& scan = {},
                                          const cd::CopyProgress& progress = {});
 

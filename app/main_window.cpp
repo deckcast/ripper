@@ -6,9 +6,12 @@
 #include <deckcast/base/path.hpp>
 #include <deckcast/ripper/time_format.hpp>
 
+#include <algorithm>
 #include <array>
 #include <charconv>
 #include <cstdio>
+#include <optional>
+#include <string_view>
 #include <utility>
 
 namespace dc::ripper::app {
@@ -29,9 +32,9 @@ std::vector<ui::Column> track_columns() {
         c.sortable = false;
         return c;
     };
-    return {col("#", 44, 0, true),      col("Title", 200, 2, false),  col("Artist", 140, 1, false),
+    return {col("#", 44, 0, true),      col("Title", 150, 2, false),  col("Artist", 110, 1, false),
             col("Start", 76, 0, true),  col("Length", 76, 0, true),   col("Gap", 76, 0, true),
-            col("ISRC", 136, 0, false), col("Copy CRC", 92, 0, true), col("Status", 170, 0, false)};
+            col("ISRC", 136, 0, false), col("Copy CRC", 92, 0, true), col("Status", 220, 0, false)};
 }
 
 /// Gives the codec of an output format.
@@ -48,14 +51,26 @@ std::optional<media::Codec> codec_of(OutputFormat format) {
 /// Gives the status text of a ripped track.
 std::string final_status(const TrackResult& t) {
     std::string s;
+    // The checks that ran: AccurateRip and CTDB, each with its confidence or "no".
+    std::string checks;
+    bool all_match = true;
+    if (t.accurate) {
+        all_match = all_match && t.accurate->accurate();
+        checks += t.accurate->accurate()
+                      ? "AR " + std::to_string(std::max(t.accurate->confidence_v1, t.accurate->confidence_v2))
+                      : std::string("AR no");
+    }
+    if (t.ctdb && t.ctdb->checked) {
+        all_match = all_match && t.ctdb->accurate();
+        checks += (checks.empty() ? "" : ", ") +
+                  (t.ctdb->accurate() ? "CTDB " + std::to_string(t.ctdb->confidence) : std::string("CTDB no"));
+    }
     if (!t.secure()) {
         s = std::to_string(t.rip.suspicious.size()) + " suspicious";
-    } else if (t.accurate && t.accurate->accurate()) {
-        s = "Accurate (" + std::to_string(std::max(t.accurate->confidence_v1, t.accurate->confidence_v2)) + ")";
-    } else if (t.accurate) {
-        s = "Not accurate";
-    } else {
+    } else if (checks.empty()) {
         s = "Secure";
+    } else {
+        s = (all_match ? "Accurate (" : "Not accurate (") + checks + ")";
     }
     if (!t.encode_error.empty()) {
         s += ", encode failed";
@@ -70,6 +85,22 @@ std::string hex32(std::uint32_t value) {
     return buffer.data();
 }
 
+/// Reads the percentage at the end of a status text, such as "Encoding 64%", as a value from 0 to 1.
+std::optional<float> status_progress(std::string_view text) {
+    if (text.empty() || text.back() != '%') {
+        return std::nullopt;
+    }
+    const auto space = text.rfind(' ');
+    const auto digits = text.substr(space == std::string_view::npos ? 0 : space + 1);
+    int percent = 0;
+    const auto* end = digits.data() + digits.size() - 1;
+    const auto [ptr, ec] = std::from_chars(digits.data(), end, percent);
+    if (ec != std::errc{} || ptr != end) {
+        return std::nullopt;
+    }
+    return static_cast<float>(std::clamp(percent, 0, 100)) / 100.0f;
+}
+
 }  // namespace
 
 /// The rows of the track table, as text.
@@ -82,6 +113,14 @@ public:
     [[nodiscard]] std::string_view cell(std::size_t row, std::size_t column) const override {
         return row < rows.size() && column < rows[row].size() ? std::string_view(rows[row][column])
                                                               : std::string_view{};
+    }
+
+    /// Gives the progress of a status cell that ends with a percentage, such as "Ripping 38%", or none.
+    [[nodiscard]] std::optional<float> cell_progress(std::size_t row, std::size_t column) const override {
+        if (column != kStatus) {
+            return std::nullopt;
+        }
+        return status_progress(cell(row, column));
     }
 
     std::vector<std::vector<std::string>> rows;  ///< The cells of each row.
@@ -120,6 +159,7 @@ MainWindow::~MainWindow() {
     cancel_ = true;
     wait_for_worker();
     wait_for_database();
+    wait_for_cover();
     if (!settings_path_.empty()) {
         save_settings(settings_, settings_path_);
     }
@@ -175,8 +215,15 @@ void MainWindow::build() {
     release_list_->set_fixed_size({240, 0});
     release_list_->on_change([this](std::size_t i) { choose_release(i); });
 
-    table_ = &page.emplace<ui::Table>(track_columns(), model_, ui::SelectionMode::single);
+    // The track table, with the cover of the album on its right.
+    auto& table_row = page.emplace<ui::Stack>(ui::Axis::horizontal, 16.0f);
+    table_row.set_flex(1);
+    table_row.set_align(ui::Align::start);
+    table_ = &table_row.emplace<ui::Table>(track_columns(), model_, ui::SelectionMode::single);
     table_->set_flex(1);
+    cover_view_ = &table_row.emplace<ui::ImageView>(180.0f);
+    cover_view_->set_fit(ui::ImageFit::cover);
+    cover_view_->set_accessible_name("Album cover");
     table_->set_grid_lines(ui::GridLines::both);
     table_->on_selection_change([this] { show_selected_track(); });
 
@@ -210,6 +257,14 @@ void MainWindow::build() {
         }
     });
 
+    image_box_ = &track_row.emplace<ui::CheckBox>("Disc image", settings_.disc_image);
+    image_box_->on_change([this](bool on) {
+        settings_.disc_image = on;
+        update_rip_controls();
+    });
+    library_box_ = &track_row.emplace<ui::CheckBox>("Add to library", settings_.add_to_library);
+    library_box_->on_change([this](bool on) { settings_.add_to_library = on; });
+
     auto& rip_row = page.emplace<ui::Stack>(ui::Axis::horizontal, 10.0f);
     rip_row.set_align(ui::Align::center);
     format_ = &rip_row.emplace<ui::SegmentedControl>(std::vector<std::string>{"FLAC", "WAV", "MP3", "Opus"},
@@ -228,8 +283,6 @@ void MainWindow::build() {
     output_dir_->set_flex(1);
     browse_button_ = &rip_row.emplace<ui::Button>("Browse...");
     browse_button_->on_click([this] { choose_output_folder(); });
-    library_box_ = &rip_row.emplace<ui::CheckBox>("Add to library", settings_.add_to_library);
-    library_box_->on_change([this](bool on) { settings_.add_to_library = on; });
     cancel_button_ = &rip_row.emplace<ui::Button>("Cancel");
     cancel_button_->on_click([this] { cancel(); });
     rip_button_ = &rip_row.emplace<ui::Button>("Start ripping", ui::ButtonKind::primary);
@@ -306,6 +359,7 @@ void MainWindow::apply_loaded(Result<LoadedDisc> loaded) {
         return;
     }
     loaded_ = std::move(loaded).value();
+    image_report_.reset();
     std::vector<std::string> options;
     for (const auto& r : loaded_->releases) {
         std::string text = r.artist + " - " + r.title;
@@ -320,13 +374,21 @@ void MainWindow::apply_loaded(Result<LoadedDisc> loaded) {
     choose_release(0);
 
     const auto& d = loaded_->disc;
-    status_->set_left(std::string(d.drive.vendor + " " + d.drive.product) + "   " +
-                      std::to_string(d.audio_track_count()) + " tracks, " + format_sector_time(d.toc.audio_leadout()) +
-                      "   " + d.accuraterip.file_name());
+    if (d.audio_track_count() > 0) {
+        status_->set_left(std::string(d.drive.vendor + " " + d.drive.product) + "   " + d.kind() + ", " +
+                          std::to_string(d.audio_track_count()) + " tracks, " +
+                          format_sector_time(d.toc.audio_leadout()) + "   " + d.accuraterip.file_name());
+    } else {
+        status_->set_left(std::string(d.drive.vendor + " " + d.drive.product) + "   " + d.kind() + ", " +
+                          std::to_string(d.toc.tracks.size()) + " data tracks, " + format_sector_time(d.toc.leadout));
+    }
     std::string ar = "AccurateRip: not checked";
     if (loaded_->accuraterip) {
         ar = loaded_->accuraterip->found ? "AccurateRip: the disc is in the database"
                                          : "AccurateRip: the disc is not in the database";
+    }
+    if (loaded_->ctdb) {
+        ar += loaded_->ctdb->found ? "   CTDB: in the database" : "   CTDB: not in the database";
     }
     disc_facts_ = ar + (loaded_->c2 ? "   C2: yes" : "   C2: no");
     update_status_right();
@@ -339,6 +401,10 @@ void MainWindow::apply_loaded(Result<LoadedDisc> loaded) {
         }
         show_notice(ui::NoticeKind::warning, "The disc is read, with problems", detail);
     }
+    if (loaded_->disc.needs_image() && loaded_->notes.empty()) {
+        show_notice(ui::NoticeKind::info, "This is a " + loaded_->disc.kind() + " disc",
+                    "Ripper keeps it as a disc image: a BIN file, a CUE sheet and a SUB file.");
+    }
     set_state(State::ready);
 }
 
@@ -350,6 +416,53 @@ void MainWindow::choose_release(std::size_t index) {
     const int release = index < loaded_->releases.size() ? static_cast<int>(index) : -1;
     album_ = choose_album(loaded_->disc, loaded_->releases, release);
     show_album();
+    load_cover();
+}
+
+/// Clears the cover, then gets and decodes the new one on the cover thread. While a request runs,
+/// a new request only takes its number: the running one starts it again when it ends, so the UI
+/// thread never waits for the network.
+void MainWindow::load_cover() {
+    cover_view_->clear_image();
+    album_.cover.reset();
+    ++cover_request_;
+    if (cover_busy_) {
+        return;
+    }
+    cover_busy_ = true;
+    wait_for_cover();
+    cover_thread_ = std::thread([this, request = cover_request_, album = album_, online = settings_.online] {
+        auto cover = source_->fetch_cover(album, online);
+        std::optional<CoverArt> art;
+        std::shared_ptr<const ui::Image> image;
+        if (cover.ok() && cover.value()) {
+            auto decoded = ui::decode_image(cover.value()->data, cover.value()->mime_type);
+            if (decoded.ok()) {
+                art = std::move(*cover.value());
+                image = std::make_shared<const ui::Image>(std::move(decoded).value());
+            }
+        }
+        post_([this, request, art = std::move(art), image = std::move(image)]() mutable {
+            cover_busy_ = false;
+            if (request != cover_request_) {
+                --cover_request_;  // load_cover() counts it again.
+                load_cover();
+                return;
+            }
+            album_.cover = std::move(art);
+            if (image) {
+                cover_view_->set_image(std::move(image));
+            }
+            root_.context().invalidate();
+        });
+    });
+}
+
+/// Joins the cover thread.
+void MainWindow::wait_for_cover() {
+    if (cover_thread_.joinable()) {
+        cover_thread_.join();
+    }
 }
 
 /// Copies the album data into the fields and the table.
@@ -426,7 +539,23 @@ void MainWindow::set_state(State state) {
     }
     library_box_->set_enabled(state == State::ready && !database_name_.empty() && !connecting_);
     database_button_->set_enabled(state != State::ripping && !connecting_);
+    update_rip_controls();
     relayout();
+}
+
+/// The disc needs an image when it has no audio or is CD-i; otherwise the box decides.
+bool MainWindow::image_mode() const noexcept {
+    return (loaded_ && loaded_->disc.needs_image()) || settings_.disc_image;
+}
+
+/// A disc that needs an image shows the box checked and disabled.
+void MainWindow::update_rip_controls() {
+    const bool forced = loaded_ && loaded_->disc.needs_image();
+    image_box_->set_checked(forced || settings_.disc_image);
+    image_box_->set_enabled(state_ == State::ready && !forced);
+    rip_button_->set_text(image_mode() ? "Rip disc image" : "Start ripping");
+    format_->set_enabled(state_ == State::ready && !image_mode());
+    gaps_->set_enabled(state_ == State::ready && !image_mode());
 }
 
 /// Shows the notice of the kind with the texts, and hides the others. An empty title hides all.
@@ -474,6 +603,10 @@ void MainWindow::start_rip() {
         return;
     }
     save_settings(settings_, settings_path_);
+    if (image_mode()) {
+        start_image_rip(settings.value());
+        return;
+    }
     report_.reset();
     track_status_.clear();
     track_crc_.clear();
@@ -526,6 +659,13 @@ void MainWindow::start_rip() {
         });
     };
 
+    events->on_cdg_progress = [this](int track, double p) {
+        post_([this, track, p] {
+            progress_text_->set_text("CD+G graphics, track " + std::to_string(track));
+            progress_->set_progress(static_cast<float>(p));
+        });
+    };
+
     const auto drive = selected_drive();
     const bool library = settings_.add_to_library && !database_name_.empty();
     run_worker([this, drive, settings = std::move(settings).value(), events, album = album_, disc = *loaded_, library] {
@@ -539,6 +679,72 @@ void MainWindow::start_rip() {
             apply_report(std::move(report), std::move(outcome));
         });
     });
+}
+
+/// Names the image after the album, then rips it on the worker thread with the progress in the bar.
+void MainWindow::start_image_rip(const RipSettings& settings) {
+    auto bin = image_path(settings, album_, loaded_->disc);
+    if (!bin.ok()) {
+        show_notice(ui::NoticeKind::error, "Cannot start the rip", bin.error().message);
+        return;
+    }
+    ImageSettings image;
+    image.bin = bin.value();
+    image.min_equal_reads = settings.rip.min_reads;
+    image.max_reads = settings.rip.max_reads;
+    image_report_.reset();
+    report_.reset();
+    show_notice(ui::NoticeKind::info, "", "");
+    progress_->set_progress(0.0f);
+    progress_text_->set_text("Ripping the disc image");
+    set_state(State::ripping);
+    auto last = std::make_shared<int>(-1);
+    auto progress = [this, last](double p) {
+        const int percent = static_cast<int>(p * 100.0);
+        if (percent == *last) {
+            return;
+        }
+        *last = percent;
+        post_([this, p, percent] {
+            progress_->set_progress(static_cast<float>(p));
+            progress_text_->set_text("Disc image " + std::to_string(percent) + "%");
+        });
+    };
+    run_worker([this, drive = selected_drive(), disc = *loaded_, album = album_, image, progress] {
+        auto report = source_->rip_image(drive, disc, album, image, progress, &cancel_);
+        post_([this, report = std::move(report)]() mutable { apply_image_report(std::move(report)); });
+    });
+}
+
+/// Shows the files of the image, or why it failed.
+void MainWindow::apply_image_report(Result<ImageReport> report) {
+    set_state(loaded_ ? State::ready : State::idle);
+    if (!report.ok()) {
+        progress_->set_progress(0.0f);
+        progress_text_->set_text("");
+        if (report.error().code == ErrorCode::conflict && cancel_) {
+            show_notice(ui::NoticeKind::warning, "The rip was cancelled", "The image files were removed.");
+        } else {
+            show_notice(ui::NoticeKind::error, "The rip stopped", report.error().message);
+        }
+        return;
+    }
+    image_report_ = std::move(report).value();
+    const auto& r = *image_report_;
+    progress_->set_progress(1.0f);
+    progress_->set_done(true);
+    progress_text_->set_text("Done");
+    std::string files = "Files: " + path_to_utf8(r.cue) + ".";
+    if (r.later_sessions_left_out) {
+        files += " The image has the first session only.";
+    }
+    if (r.secure()) {
+        show_notice(ui::NoticeKind::success, "The disc image is secure", files);
+    } else {
+        show_notice(ui::NoticeKind::warning, "The disc image is complete, with problems",
+                    std::to_string(r.suspicious.size()) + " suspicious and " + std::to_string(r.unreadable.size()) +
+                        " unreadable sectors. " + files);
+    }
 }
 
 /// Asks the worker to stop the rip.
@@ -784,13 +990,21 @@ void MainWindow::apply_report(Result<RipReport> report, std::optional<LibraryOut
     progress_text_->set_text("Done");
     const auto folder =
         report_->tracks.empty() ? std::string{} : path_to_utf8(report_->tracks.front().output.parent_path());
-    const std::string library_text = library_ ? " " + library_->text : std::string{};
+    std::string library_text = library_ ? " " + library_->text : std::string{};
+    if (report_->cdg) {
+        library_text += " CD+G: " + std::to_string(report_->cdg->tracks.size()) + " .cdg files" +
+                        (report_->cdg->dropped() > 0
+                             ? ", " + std::to_string(report_->cdg->dropped()) + " graphics packs could not be read."
+                             : ".");
+    } else if (!report_->cdg_error.empty()) {
+        library_text += " CD+G: " + report_->cdg_error + ".";
+    }
     const bool library_ok = !library_ || library_->ok;
     if (report_->ok() && library_ok) {
-        const bool checked = loaded_ && loaded_->accuraterip && loaded_->accuraterip->found;
+        const bool checked = (loaded_ && loaded_->accuraterip && loaded_->accuraterip->found) || report_->ctdb_found;
         show_notice(ui::NoticeKind::success, checked ? "All tracks are accurate" : "All tracks are secure",
-                    (checked ? "" : "The disc is not in the AccurateRip database. ") + std::string("Files: ") + folder +
-                        "." + library_text);
+                    (checked ? "" : "The disc is not in the AccurateRip or CTDB database. ") + std::string("Files: ") +
+                        folder + "." + library_text);
     } else if (report_->ok()) {
         show_notice(ui::NoticeKind::warning, "The rip is good, but the library step failed",
                     "Files: " + folder + "." + library_text);
@@ -807,8 +1021,14 @@ void MainWindow::show_sample_progress() {
     }
     set_state(State::ripping);
     const std::array<const char*, 8> crc{"9F1C2A07", "41B0DD3E", "C2E86A15", "", "", "", "", ""};
-    const std::array<const char*, 8> status{"Accurate (24)", "Accurate (24)", "Encoding 64%", "Ripping 38%",
-                                            "Waiting",       "Waiting",       "Waiting",      "Waiting"};
+    const std::array<const char*, 8> status{"Accurate (AR 24, CTDB 12)",
+                                            "Accurate (AR 24, CTDB 12)",
+                                            "Encoding 64%",
+                                            "Ripping 38%",
+                                            "Waiting",
+                                            "Waiting",
+                                            "Waiting",
+                                            "Waiting"};
     for (std::size_t i = 0; i < model_->numbers.size() && i < status.size(); ++i) {
         track_status_[model_->numbers[i]] = status[i];
         if (crc[i][0] != '\0') {
@@ -818,8 +1038,13 @@ void MainWindow::show_sample_progress() {
     update_rows();
     progress_->set_progress(0.42f);
     progress_text_->set_text("Ripping track 4");
-    disc_facts_ = "AccurateRip: the disc is in the database   C2: yes";
+    disc_facts_ = "AccurateRip: the disc is in the database   CTDB: in the database   C2: yes";
     update_status_right();
+}
+
+/// Gives the model of the track table.
+const ui::TableModel& MainWindow::track_model() const noexcept {
+    return *model_;
 }
 
 /// Asks the root for a new layout.

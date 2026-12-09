@@ -81,6 +81,23 @@ TEST(CliOptions, FormatsAndDefaults) {
     EXPECT_EQ(parse_options({"--format", "ogg"}).value().settings.codec, media::Codec::vorbis);
 }
 
+/// Checks the options of CTDB, CD+G and disc images.
+TEST(CliOptions, ImageCdgAndCtdb) {
+    auto o = parse_options({"rip"});
+    ASSERT_TRUE(o.ok());
+    EXPECT_TRUE(o.value().ctdb);
+    EXPECT_FALSE(o.value().image);
+    EXPECT_TRUE(o.value().image_sub);
+    EXPECT_TRUE(o.value().settings.write_cdg);
+    o = parse_options({"rip", "--no-ctdb", "--no-cdg", "--image", "--no-sub"});
+    ASSERT_TRUE(o.ok());
+    EXPECT_FALSE(o.value().ctdb);
+    EXPECT_TRUE(o.value().image);
+    EXPECT_FALSE(o.value().image_sub);
+    EXPECT_FALSE(o.value().settings.write_cdg);
+    EXPECT_NE(usage().find("--image"), std::string::npos);
+}
+
 /// Checks that bad values give a message that names the option.
 TEST(CliOptions, BadValues) {
     EXPECT_NE(parse_options({"--offset", "x"}).error().message.find("--offset"), std::string::npos);

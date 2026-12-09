@@ -6,10 +6,15 @@ ripper_add_library(engine
   SOURCES
     src/accuraterip_db.cpp
     src/album.cpp
+    src/cover_art.cpp
+    src/ctdb.cpp
     src/cue_sheet.cpp
     src/demo_disc.cpp
     src/disc.cpp
+    src/disc_image.cpp
     src/gap_plan.cpp
+    src/karaoke.cpp
+    src/raw_reader.cpp
     src/rip_session.cpp
     src/time_format.cpp
     src/version.cpp
@@ -20,11 +25,16 @@ ripper_add_library(engine
     deckcast::formats
     deckcast::media
     deckcast::net
+    deckcast::tags
   TESTS
     tests/album_test.cpp
+    tests/cover_art_test.cpp
+    tests/ctdb_test.cpp
     tests/cue_sheet_test.cpp
     tests/disc_test.cpp
+    tests/disc_image_test.cpp
     tests/gap_plan_test.cpp
+    tests/karaoke_test.cpp
     tests/rip_session_test.cpp
     tests/time_format_test.cpp
     tests/wav_writer_test.cpp

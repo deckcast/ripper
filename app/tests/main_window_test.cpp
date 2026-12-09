@@ -64,6 +64,13 @@ TEST(MainWindow, ReadsAndRipsTheDemoDisc) {
     ASSERT_EQ(window.state(), MainWindow::State::ready);
     EXPECT_EQ(window.album().title, "Rip. Tag. Mix. Sing. Cast.");
     EXPECT_EQ(window.album().tracks.size(), 8U);
+    // The demo source gives a cover, which the window shows and the rip puts in the files.
+    window.wait_for_cover();
+    posts.drain();
+    ASSERT_TRUE(window.album().cover.has_value());
+    EXPECT_EQ(window.album().cover->mime_type, "image/png");
+    ASSERT_NE(window.cover_view().image(), nullptr);
+    EXPECT_EQ(window.cover_view().image()->width, 320);
 
     window.start_rip();
     EXPECT_EQ(window.state(), MainWindow::State::ripping);
@@ -77,6 +84,69 @@ TEST(MainWindow, ReadsAndRipsTheDemoDisc) {
         EXPECT_TRUE(std::filesystem::exists(t.output)) << t.output;
     }
     EXPECT_TRUE(std::filesystem::exists(window.last_report()->cue));
+    // The demo disc is a CD+G disc: each track gets a .cdg file with all graphics.
+    ASSERT_TRUE(window.last_report()->cdg.has_value());
+    EXPECT_EQ(window.last_report()->cdg->tracks.size(), 8U);
+    EXPECT_EQ(window.last_report()->cdg->dropped(), 0);
+    EXPECT_TRUE(std::filesystem::exists(cdg_file_for(window.last_report()->tracks.front().output)));
+    EXPECT_EQ(window.last_report()->cover.filename(), "cover.png");
+    EXPECT_TRUE(std::filesystem::exists(window.last_report()->cover));
+    std::filesystem::remove_all(dir, ec);
+}
+
+/// Checks that a status with a percentage shows a progress bar in its cell and other statuses do not.
+TEST(MainWindow, ShowsTrackProgressInTheStatus) {
+    ui::Root root(ui::Theme::make(ui::Product::ripper, ui::Mode::light));
+    PostQueue posts;
+    AppSettings settings;
+    settings.online = false;
+    MainWindow window(root, posts.poster(), make_demo_source(0), settings, {});
+    root.layout({1280, 800});
+    window.wait_for_worker();
+    posts.drain();
+    ASSERT_EQ(window.state(), MainWindow::State::ready);
+    window.show_sample_progress();
+    const auto& model = window.track_model();
+    constexpr std::size_t status_column = 8;
+    EXPECT_FALSE(model.cell_progress(0, status_column).has_value());  // "Accurate (AR 24, CTDB 12)"
+    ASSERT_TRUE(model.cell_progress(2, status_column).has_value());   // "Encoding 64%"
+    EXPECT_FLOAT_EQ(*model.cell_progress(2, status_column), 0.64F);
+    ASSERT_TRUE(model.cell_progress(3, status_column).has_value());  // "Ripping 38%"
+    EXPECT_FLOAT_EQ(*model.cell_progress(3, status_column), 0.38F);
+    EXPECT_FALSE(model.cell_progress(4, status_column).has_value());  // "Waiting"
+    EXPECT_FALSE(model.cell_progress(3, 1).has_value());              // the title
+    window.wait_for_cover();
+    posts.drain();
+}
+
+/// Checks the disc image rip of the window: the box makes the rip button rip an image.
+TEST(MainWindow, RipsADiscImage) {
+    const auto dir = std::filesystem::temp_directory_path() / "ripper_test_main_window_image";
+    std::error_code ec;
+    std::filesystem::remove_all(dir, ec);
+    ui::Root root(ui::Theme::make(ui::Product::ripper, ui::Mode::light));
+    PostQueue posts;
+    AppSettings settings;
+    settings.output_dir = dir;
+    settings.online = false;
+    settings.disc_image = true;
+    MainWindow window(root, posts.poster(), make_demo_source(0), settings, {});
+    root.layout({1280, 800});
+    window.wait_for_worker();
+    posts.drain();
+    ASSERT_EQ(window.state(), MainWindow::State::ready);
+    EXPECT_TRUE(window.image_mode());
+    window.start_rip();
+    window.wait_for_worker();
+    posts.drain();
+    ASSERT_TRUE(window.last_image().has_value());
+    const auto& image = *window.last_image();
+    EXPECT_TRUE(image.secure());
+    EXPECT_FALSE(window.last_report().has_value());
+    EXPECT_EQ(std::filesystem::file_size(image.bin), 12450U * 2352U);
+    EXPECT_EQ(std::filesystem::file_size(image.sub), 12450U * 96U);
+    EXPECT_NE(image.cue_text.find("TRACK 08 AUDIO"), std::string::npos);
+    EXPECT_EQ(image.bin.parent_path().filename(), "Rip. Tag. Mix. Sing. Cast");
     std::filesystem::remove_all(dir, ec);
 }
 

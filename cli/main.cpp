@@ -10,7 +10,9 @@
 #include <deckcast/net/musicbrainz.hpp>
 #include <deckcast/ripper/accuraterip_db.hpp>
 #include <deckcast/ripper/album.hpp>
+#include <deckcast/ripper/ctdb.hpp>
 #include <deckcast/ripper/disc.hpp>
+#include <deckcast/ripper/disc_image.hpp>
 #include <deckcast/ripper/rip_catalog.hpp>
 #include <deckcast/ripper/rip_session.hpp>
 #include <deckcast/ripper/time_format.hpp>
@@ -21,6 +23,7 @@
 #include <atomic>
 #include <csignal>
 #include <cstdio>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -62,6 +65,15 @@ void print_info(const ripper::DiscInfo& disc, const ripper::AlbumMetadata& album
                 const std::vector<dc::net::ReleaseInfo>& releases) {
     std::printf("Drive: %s %s %s\n", disc.drive.vendor.c_str(), disc.drive.product.c_str(),
                 disc.drive.revision.c_str());
+    std::printf("Disc: %s (TOC disc type: %s)\n", disc.kind().c_str(), dc::cd::to_string(disc.toc.disc_type));
+    if (disc.cdg) {
+        std::printf("CD+G: %s, %s\n",
+                    disc.cdg->subchannel == dc::cd::SubchannelMode::raw ? "raw sub-channel" : "R-W data",
+                    dc::cd::to_string(disc.cdg->layout));
+    }
+    if (disc.needs_image()) {
+        std::printf("This disc needs a disc image rip (BIN, CUE and SUB).\n");
+    }
     std::printf("MusicBrainz disc ID: %s\n", disc.musicbrainz_id.c_str());
     std::printf("AccurateRip disc: %s\n", disc.accuraterip.file_name().c_str());
     std::printf("freedb ID: %08x\n", static_cast<unsigned>(disc.freedb_id));
@@ -70,6 +82,7 @@ void print_info(const ripper::DiscInfo& disc, const ripper::AlbumMetadata& album
     }
     std::printf("Gaps: %s\n", disc.gaps_scanned ? "found from the Q sub-channel" : disc.scan_note.c_str());
     std::printf("Album: %s - %s %s\n", album.artist.c_str(), album.title.c_str(), album.date.c_str());
+    std::printf("CTDB TOC: %s\n", dc::cd::ctdb_toc(disc.toc).c_str());
     std::printf("\nTrack  Start      Length     Pregap     ISRC          Title\n");
     const auto audio = disc.toc.audio_tracks();
     for (std::size_t k = 0; k < audio.size(); ++k) {
@@ -133,6 +146,49 @@ bool add_to_library(const std::string& database, const ripper::DiscInfo& disc, c
     return added.value().notes.empty();
 }
 
+/// Rips a disc image of the first session with re-reads. Gives the exit status.
+int rip_disc_image(dc::cd::Drive& drive, const ripper::DiscInfo& disc, const ripper::AlbumMetadata& album,
+                   const ripper::cli::Options& o) {
+    auto bin = ripper::image_path(o.settings, album, disc);
+    if (!bin.ok()) {
+        note("deckcast-ripper-cli: " + bin.error().message);
+        return 1;
+    }
+    ripper::ImageSettings image;
+    image.bin = bin.value();
+    image.write_sub = o.image_sub;
+    image.min_equal_reads = o.settings.rip.min_reads;
+    image.max_reads = o.settings.rip.max_reads;
+    image.overwrite = o.settings.overwrite;
+    ripper::DriveRawReader reader(drive);
+    std::function<void(double)> progress;
+    if (!o.quiet) {
+        note("Ripping a disc image (" + disc.kind() + ") to " + bin.value().string());
+        progress = [](double p) { std::fprintf(stderr, "\rImage: %3.0f%%", p * 100.0); };
+    }
+    std::signal(SIGINT, on_interrupt);
+    auto report = ripper::rip_image(reader, disc, album, image, progress, &g_cancel);
+    if (!report.ok()) {
+        note("\ndeckcast-ripper-cli: " + report.error().message);
+        return 1;
+    }
+    const auto& r = report.value();
+    if (!o.quiet) {
+        note("\rImage: " + std::to_string(r.sectors) + " sectors, " +
+             (r.secure() ? std::string("secure")
+                         : std::to_string(r.suspicious.size()) + " suspicious and " +
+                               std::to_string(r.unreadable.size()) + " unreadable sectors"));
+        if (r.later_sessions_left_out) {
+            note("The image has the first session only. The later sessions are not in it.");
+        }
+    }
+    std::printf("%s\n%s\n", r.bin.string().c_str(), r.cue.string().c_str());
+    if (!r.sub.empty()) {
+        std::printf("%s\n", r.sub.string().c_str());
+    }
+    return r.secure() ? 0 : 2;
+}
+
 /// Reads the disc, gets the album data and the AccurateRip data, and rips or writes the facts.
 int run(const ripper::cli::Options& o) {
     auto device = pick_drive(o);
@@ -164,7 +220,8 @@ int run(const ripper::cli::Options& o) {
     http_options.user_agent = std::string(ripper::user_agent());
     auto http = dc::net::make_curl_client(http_options);
     std::vector<dc::net::ReleaseInfo> releases;
-    if (o.musicbrainz) {
+    const bool has_audio = disc.value().audio_track_count() > 0;
+    if (o.musicbrainz && has_audio) {
         dc::net::MusicBrainzOptions mb_options;
         mb_options.user_agent = http_options.user_agent;
         dc::net::MusicBrainzClient mb(*http, mb_options);
@@ -181,6 +238,10 @@ int run(const ripper::cli::Options& o) {
         return 0;
     }
 
+    if (o.image || disc.value().needs_image()) {
+        return rip_disc_image(drive, disc.value(), album, o);
+    }
+
     std::optional<ripper::AccurateRipData> accuraterip;
     if (o.accuraterip) {
         auto data = ripper::fetch_accuraterip(*http, disc.value().accuraterip);
@@ -192,6 +253,21 @@ int run(const ripper::cli::Options& o) {
             }
         } else if (!o.quiet) {
             note("AccurateRip: " + data.error().message);
+        }
+    }
+
+    std::optional<dc::cd::CtdbData> ctdb;
+    if (o.ctdb) {
+        auto data = ripper::fetch_ctdb(*http, disc.value().toc);
+        if (data.ok()) {
+            ctdb = std::move(data).value();
+            if (!o.quiet) {
+                note(ctdb->found
+                         ? "CTDB: the disc is in the database (" + std::to_string(ctdb->entries.size()) + " entries)"
+                         : "CTDB: the disc is not in the database");
+            }
+        } else if (!o.quiet) {
+            note("CTDB: " + data.error().message);
         }
     }
 
@@ -224,10 +300,42 @@ int run(const ripper::cli::Options& o) {
         };
     }
     std::signal(SIGINT, on_interrupt);
-    auto report = ripper::rip_album(reader, disc.value(), album, settings, accuraterip, events, &g_cancel);
+    auto report = ripper::rip_album(reader, disc.value(), album, settings, accuraterip, events, &g_cancel, ctdb);
     if (!report.ok()) {
         note("\ndeckcast-ripper-cli: " + report.error().message);
         return 1;
+    }
+    if (report.value().ctdb_found && !o.quiet) {
+        for (const auto& t : report.value().tracks) {
+            if (t.ctdb && t.ctdb->checked) {
+                note("Track " + std::to_string(t.number) + ": CTDB " +
+                     (t.ctdb->accurate() ? "accurate (confidence " + std::to_string(t.ctdb->confidence) + ")"
+                                         : std::string("not accurate")));
+            }
+        }
+    }
+    bool cdg_ok = true;
+    if (disc.value().cdg && settings.write_cdg) {
+        ripper::DriveRawReader raw(drive);
+        std::function<void(int, double)> cdg_progress;
+        if (!o.quiet) {
+            cdg_progress = [](int track, double p) {
+                std::fprintf(stderr, "\rCD+G track %2d: %3.0f%%", track, p * 100.0);
+            };
+        }
+        auto cdg = ripper::rip_cdg_files(raw, disc.value(), report.value(), settings, cdg_progress, &g_cancel);
+        if (!cdg.ok()) {
+            note("\nCD+G: " + cdg.error().message);
+            cdg_ok = false;
+        } else {
+            for (const auto& t : cdg.value().tracks) {
+                std::printf("%s\n", t.file.string().c_str());
+            }
+            if (cdg.value().dropped() > 0) {
+                note("\nCD+G: " + std::to_string(cdg.value().dropped()) + " graphics packs could not be read");
+                cdg_ok = false;
+            }
+        }
     }
     for (const auto& t : report.value().tracks) {
         std::printf("%s\n", t.output.string().c_str());
@@ -242,7 +350,7 @@ int run(const ripper::cli::Options& o) {
     if (o.database) {
         library_ok = add_to_library(*o.database, disc.value(), album, settings, report.value(), o.quiet);
     }
-    return report.value().ok() && library_ok ? 0 : 2;
+    return report.value().ok() && library_ok && cdg_ok ? 0 : 2;
 }
 
 }  // namespace

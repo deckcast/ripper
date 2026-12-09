@@ -7,7 +7,7 @@
 | Command | Effect |
 | --- | --- |
 | `rip` | Rips the disc. This is the command when you give only options |
-| `info` | Shows the disc: the TOC, the pregaps, the ISRCs, the disc IDs, the album data and the MusicBrainz releases |
+| `info` | Shows the disc: the kind (audio, CD+G, CD-i, data), the TOC, the pregaps, the ISRCs, the disc IDs, the album data and the MusicBrainz releases |
 | `drives` | Lists the CD drives |
 | `version` | Shows the version |
 | `help` | Shows the options |
@@ -27,6 +27,10 @@ Run `deckcast-ripper-cli help` for the full list. The most important options are
 | `--release N` | The MusicBrainz release to use, as `info` numbers them |
 | `--library` | Add the files to the shared DeckCast library and record the rip. Without this option or `--database`, the program uses no database. See [library.md](library.md) |
 | `--database FILE` | Add the files to the library in a SQLite database file that exists, and record the rip |
+| `--no-ctdb` | Do not check the rip against the CUETools database (CTDB) |
+| `--no-cdg` | Do not write `.cdg` files for a CD+G disc |
+| `--image` | Rip a disc image (BIN, CUE and SUB) and no track files. A CD-i disc or a disc with no audio always gets an image. See [discs.md](discs.md) |
+| `--no-sub` | Do not write the SUB file of a disc image |
 
 Ctrl+C stops the rip at the next block. The files of the track that was ripping are removed.
 
@@ -34,9 +38,9 @@ Ctrl+C stops the rip at the next block. The files of the track that was ripping 
 
 | Value | Meaning |
 | --- | --- |
-| 0 | All tracks are secure. Each track is accurate, or the disc is not in the AccurateRip database |
+| 0 | All tracks are secure. Each track is accurate, or the disc is not in AccurateRip or CTDB. For a disc image: each sector is secure |
 | 1 | An error stopped the program. The message tells why |
-| 2 | The rip is complete, but a track has suspicious sectors, is not accurate, or did not encode. Or the library step failed. Read the log and the messages |
+| 2 | The rip is complete, but a track has suspicious sectors, is not accurate, or did not encode, or a `.cdg` file lost graphics packs. Or the library step failed. Read the log and the messages |
 
 ## Test a real drive
 

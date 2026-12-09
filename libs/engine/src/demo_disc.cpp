@@ -3,6 +3,7 @@
 
 #include "deckcast/ripper/demo_disc.hpp"
 
+#include <deckcast/cd/cdg.hpp>
 #include <deckcast/cd/mmc.hpp>
 
 #include <algorithm>
@@ -24,6 +25,30 @@ constexpr std::array<std::int32_t, 8> kPregaps{0, 75, 0, 150, 32, 0, 75, 0};
 /// The titles of the eight tracks.
 constexpr std::array<const char*, 8> kTitles{"Signal Orange", "Laser Blue", "Stage Mint", "On-Air Red",
                                              "Tag Amber",     "Neon",       "Lead-Out",   "Index Zero"};
+
+/// The layout of the R to W data in a raw read of the demo drive.
+constexpr cd::RwLayout kDemoLayout = cd::RwLayout::swap_delay;
+
+/// Gives the CD+G packs of the demo for sectors first to first + count: each sector starts with a
+/// Border Preset of the colour of its second, and the other packs are tile blocks.
+std::vector<std::uint8_t> demo_packs(std::int32_t first, std::uint32_t count) {
+    std::vector<std::uint8_t> packs(std::size_t{count} * cd::subchannel_sector_bytes, 0);
+    for (std::size_t p = 0; p < std::size_t{count} * 4; ++p) {
+        const auto sector = first + static_cast<std::int32_t>(p / 4);
+        if (sector < 0) {
+            continue;
+        }
+        auto pack = std::span<std::uint8_t>(packs).subspan(p * cd::cdg_pack_bytes, cd::cdg_pack_bytes);
+        pack[0] = cd::cdg_command;
+        pack[1] = p % 4 == 0 ? 2 : 6;  // Border Preset, or Tile Block (normal).
+        for (std::size_t i = 4; i < 20; ++i) {
+            pack[i] =
+                static_cast<std::uint8_t>((static_cast<std::size_t>(sector / cd::sectors_per_second) + i) & 0x0FU);
+        }
+        cd::cdg_add_parity(pack);
+    }
+    return packs;
+}
 
 }  // namespace
 
@@ -62,6 +87,7 @@ DiscInfo demo_disc_info() {
     }
     info.cd_text = cd::CdText{};
     info.cd_text->blocks.push_back(block);
+    info.cdg = CdgFormat{cd::SubchannelMode::raw, kDemoLayout, 0};
     return info;
 }
 
@@ -105,6 +131,35 @@ Result<void> DemoSectorReader::read(std::int32_t lba, std::uint32_t count, std::
             audio[at + 1] = static_cast<std::uint8_t>(u >> 8U);
             audio[at + 2] = audio[at];
             audio[at + 3] = audio[at + 1];
+        }
+    }
+    return {};
+}
+
+/// Gives the tone through read(), then adds the sub-channel. The interleave delays symbols by up to
+/// 7 packs, so the packs of 2 sectors before lba are encoded too.
+Result<void> DemoSectorReader::read_raw(std::int32_t lba, std::uint32_t count, cd::SubchannelMode subchannel,
+                                        std::span<std::uint8_t> out) {
+    const std::size_t size = raw_sector_size(subchannel);
+    std::vector<std::uint8_t> audio(std::size_t{count} * cd::sector_bytes);
+    if (auto ok = read(lba, count, audio, {}); !ok.ok()) {
+        return ok;
+    }
+    std::vector<std::uint8_t> sub;
+    if (subchannel == cd::SubchannelMode::rw) {
+        sub = demo_packs(lba, count);
+    } else if (subchannel == cd::SubchannelMode::raw) {
+        constexpr std::uint32_t kBefore = 2;
+        const auto packs = demo_packs(lba - static_cast<std::int32_t>(kBefore), count + kBefore);
+        const auto raw = cd::encode_rw(packs, kDemoLayout);
+        sub.assign(raw.begin() + kBefore * cd::subchannel_sector_bytes, raw.end());
+    }
+    for (std::uint32_t s = 0; s < count; ++s) {
+        std::copy_n(audio.begin() + static_cast<std::ptrdiff_t>(std::size_t{s} * cd::sector_bytes), cd::sector_bytes,
+                    out.begin() + static_cast<std::ptrdiff_t>(std::size_t{s} * size));
+        if (!sub.empty()) {
+            std::copy_n(sub.begin() + static_cast<std::ptrdiff_t>(std::size_t{s} * kSubchannelBytes), kSubchannelBytes,
+                        out.begin() + static_cast<std::ptrdiff_t>(std::size_t{s} * size + cd::sector_bytes));
         }
     }
     return {};

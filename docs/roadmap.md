@@ -10,13 +10,14 @@
 | 4 | Main window: drive list, album fields, track table with grid lines, progress, Rip button | Done |
 | 5 | Shared library: add the ripped files to the shared DeckCast database, record each rip, show the earlier rips of a disc | Done |
 | 6 | Optional database: no database by default, the dialog "Connect to a database?" on open, Database... to change or disconnect | Done |
+| 7 | CTDB check with the offset search, CD+G `.cdg` files, disc images (BIN, CUE, SUB) for CD-i and data discs | Done |
+| 8 | Cover art: the front cover from the Cover Art Archive next to the track table, in the tags of each file and as `cover.jpg` | Done |
 
 ## Later milestones
 
-- Test the rip on real drives (needs hardware).
-- A folder picker and cover pictures (these need new parts of `dc_ui`).
+- Test the rip on real drives (needs hardware), also with CD+G and CD-i discs.
+- Repair of a rip with the CTDB parity data, and sending rips to CTDB.
 - Test and copy (read each track twice and compare the CRCs).
-
 - Read offset detection from AccurateRip, and a drive database.
 - WAV tools and a WAV editor.
 - CD writing, CD-RW erase and Copy CD (core has the writer).

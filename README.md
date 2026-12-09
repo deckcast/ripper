@@ -1,6 +1,6 @@
 # DeckCast Ripper
 
-DeckCast Ripper is the secure audio CD ripper of the DeckCast suite. It reads each sector until the reads agree, corrects the read offset of the drive, and checks the result against AccurateRip. It writes tagged FLAC files, a CUE sheet and a rip log, and can add the tracks to the shared DeckCast library. The database is optional: without one, Ripper works with the files only. It runs on Windows, Linux and macOS, and it uses the shared DeckCast core libraries and the `dc_ui` toolkit.
+DeckCast Ripper is the secure audio CD ripper of the DeckCast suite. It reads each sector until the reads agree, corrects the read offset of the drive, and checks the result against AccurateRip and the CUETools database (CTDB). It writes tagged FLAC files with the cover art, a CUE sheet and a rip log, and can add the tracks to the shared DeckCast library. It keeps the graphics of CD+G karaoke discs as `.cdg` files, and rips CD-i and data discs as disc images (BIN, CUE and SUB). The database is optional: without one, Ripper works with the files only. It runs on Windows, Linux and macOS, and it uses the shared DeckCast core libraries and the `dc_ui` toolkit.
 
 Ripper is free software under the [GNU GPL, version 3 or later](LICENSE).
 

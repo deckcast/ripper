@@ -108,6 +108,8 @@ int screenshot(const Args& a) {
     app::MainWindow window(root, post, app::make_demo_source(0), settings, {}, demo_catalog);
     window.wait_for_worker();
     drain();
+    window.wait_for_cover();
+    drain();
     if (a.database_dialog) {
         window.show_database_dialog();
     } else {

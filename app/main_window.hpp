@@ -99,6 +99,14 @@ public:
     /// Sets the output folder, as a choice in the folder dialog does.
     void set_output_folder(const std::filesystem::path& folder);
 
+    /// Waits until the cover thread stops. The tests use it.
+    void wait_for_cover();
+
+    /// Gives the cover view next to the track table.
+    [[nodiscard]] const ui::ImageView& cover_view() const noexcept { return *cover_view_; }
+    /// Gives the model of the track table.
+    [[nodiscard]] const ui::TableModel& track_model() const noexcept;
+
     /// Waits until the database thread stops. The tests use it.
     void wait_for_database();
 
@@ -113,6 +121,12 @@ public:
 
     /// Gives the album data, with the edits of the user.
     [[nodiscard]] const AlbumMetadata& album() const noexcept { return album_; }
+
+    /// Gives the report of the last disc image rip, if there is one.
+    [[nodiscard]] const std::optional<ImageReport>& last_image() const noexcept { return image_report_; }
+
+    /// Tells if the next rip makes a disc image: the disc needs one, or the user chose one.
+    [[nodiscard]] bool image_mode() const noexcept;
 
     /// Gives the report of the last rip, if there is one.
     [[nodiscard]] const std::optional<RipReport>& last_report() const noexcept { return report_; }
@@ -149,6 +163,14 @@ private:
     void show_notice(ui::NoticeKind kind, const std::string& title, const std::string& detail);
     /// Shows the result of a rip and of its library step.
     void apply_report(Result<RipReport> report, std::optional<LibraryOutcome> library);
+    /// Starts a disc image rip on the worker thread.
+    void start_image_rip(const RipSettings& settings);
+    /// Shows the result of a disc image rip.
+    void apply_image_report(Result<ImageReport> report);
+    /// Gets the cover of the album on the cover thread, and shows it. A newer request replaces an older one.
+    void load_cover();
+    /// Sets the text of the rip button and the disc image box for the loaded disc.
+    void update_rip_controls();
     /// Asks for a database file with the file dialog, and connects to it.
     void choose_database_file();
     /// Shows the result of a connect: the name of the database and the earlier rips of the disc.
@@ -176,6 +198,9 @@ private:
     std::mutex catalog_mutex_;             ///< Locks catalog_. The worker and the database thread use it.
     std::unique_ptr<RipCatalog> catalog_;  ///< The connected database, or nullptr.
     std::thread database_thread_;
+    std::thread cover_thread_;   ///< Gets and decodes the cover.
+    int cover_request_{0};       ///< The number of the last cover request. Older results are dropped.
+    bool cover_busy_{false};     ///< True while the cover thread runs a request.
     std::string database_name_;  ///< The name of the connected database, or empty.
     bool connecting_{false};
     std::string disc_facts_;  ///< The disc facts on the right of the status bar.
@@ -192,6 +217,7 @@ private:
     std::map<int, std::string> track_status_;  ///< The status text of each track during and after a rip.
     std::map<int, std::string> track_crc_;     ///< The copy CRC of each ripped track.
     int ripped_tracks_{0};
+    std::optional<ImageReport> image_report_;  ///< The result of the last disc image rip.
     int rip_track_count_{0};
 
     std::shared_ptr<TrackModel> model_;
@@ -215,6 +241,8 @@ private:
     ui::Button* browse_button_{nullptr};
     ui::CheckBox* library_box_{nullptr};
     ui::Button* rip_button_{nullptr};
+    ui::CheckBox* image_box_{nullptr};
+    ui::ImageView* cover_view_{nullptr};
     ui::Button* cancel_button_{nullptr};
     ui::ProgressBar* progress_{nullptr};
     ui::Label* progress_text_{nullptr};

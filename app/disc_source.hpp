@@ -10,10 +10,13 @@
 #include <deckcast/base/result.hpp>
 #include <deckcast/net/metadata.hpp>
 #include <deckcast/ripper/accuraterip_db.hpp>
+#include <deckcast/ripper/ctdb.hpp>
 #include <deckcast/ripper/disc.hpp>
+#include <deckcast/ripper/disc_image.hpp>
 #include <deckcast/ripper/rip_session.hpp>
 
 #include <atomic>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -26,6 +29,7 @@ struct LoadedDisc {
     DiscInfo disc;                               ///< The disc facts.
     std::vector<net::ReleaseInfo> releases;      ///< The MusicBrainz releases, best match first.
     std::optional<AccurateRipData> accuraterip;  ///< The AccurateRip data, when the download worked.
+    std::optional<cd::CtdbData> ctdb;            ///< The CTDB data, when the lookup worked.
     bool c2{false};                              ///< True when the drive gives C2 error pointers.
     std::vector<std::string> notes;              ///< Problems that did not stop the read, for the status bar.
 };
@@ -42,14 +46,29 @@ public:
     /// Reads the disc in a drive, and with online, its MusicBrainz releases and AccurateRip data.
     [[nodiscard]] virtual Result<LoadedDisc> load(const std::string& drive, bool online) = 0;
 
-    /// Rips the disc in a drive with the rip engine. See rip_album().
+    /// Rips the disc in a drive with the rip engine and checks it against AccurateRip and CTDB. See
+    /// rip_album(). For a CD+G disc it also writes the .cdg files when RipSettings::write_cdg is set,
+    /// and puts their result in the report.
     [[nodiscard]] virtual Result<RipReport> rip(const std::string& drive, const LoadedDisc& disc,
                                                 const AlbumMetadata& album, const RipSettings& settings,
                                                 const RipEvents& events, const std::atomic<bool>* cancel) = 0;
 
+    /// Rips a disc image of the disc in a drive. See rip_image().
+    [[nodiscard]] virtual Result<ImageReport> rip_image(const std::string& drive, const LoadedDisc& disc,
+                                                        const AlbumMetadata& album, const ImageSettings& settings,
+                                                        const std::function<void(double)>& progress,
+                                                        const std::atomic<bool>* cancel) = 0;
+
+    /// Gets the front cover of the album: from the Cover Art Archive for a MusicBrainz release when
+    /// online is true. An album with no cover gives nothing. It runs on a worker thread.
+    [[nodiscard]] virtual Result<std::optional<CoverArt>> fetch_cover(const AlbumMetadata& album, bool online) = 0;
+
     /// Opens the tray of a drive.
     [[nodiscard]] virtual Result<void> eject(const std::string& drive) = 0;
 };
+
+/// Makes the cover of the demo album: a PNG image of 320 by 320 pixels.
+[[nodiscard]] Result<CoverArt> demo_cover();
 
 /// Makes the source of the CD drives of the system.
 [[nodiscard]] std::unique_ptr<DiscSource> make_drive_source();
