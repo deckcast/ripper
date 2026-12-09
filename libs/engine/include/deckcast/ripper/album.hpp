@@ -11,11 +11,22 @@
 #include <deckcast/net/metadata.hpp>
 #include <deckcast/ripper/disc.hpp>
 
+#include <cstddef>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
 namespace dc::ripper {
+
+/// The front cover of an album: the bytes of a JPEG or PNG file.
+struct CoverArt {
+    std::string mime_type;        ///< "image/jpeg" or "image/png".
+    std::vector<std::byte> data;  ///< The bytes of the image file.
+
+    /// Gives the file extension of the image: ".jpg" or ".png".
+    [[nodiscard]] const char* extension() const noexcept { return mime_type == "image/png" ? ".png" : ".jpg"; }
+};
 
 /// The data of one track of the album.
 struct TrackMetadata {
@@ -39,6 +50,7 @@ struct AlbumMetadata {
     int disc_number{1};                 ///< The number of the disc in a set.
     int disc_count{1};                  ///< The number of discs in the set.
     std::vector<TrackMetadata> tracks;  ///< The tracks, in order.
+    std::optional<CoverArt> cover;  ///< The front cover, when known. The rip puts it in each file and in the folder.
 
     /// Gives the track with a number, or nullptr.
     [[nodiscard]] const TrackMetadata* track(int number) const noexcept;

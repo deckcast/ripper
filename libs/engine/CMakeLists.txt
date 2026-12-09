@@ -6,6 +6,7 @@ ripper_add_library(engine
   SOURCES
     src/accuraterip_db.cpp
     src/album.cpp
+    src/cover_art.cpp
     src/ctdb.cpp
     src/cue_sheet.cpp
     src/demo_disc.cpp
@@ -24,8 +25,10 @@ ripper_add_library(engine
     deckcast::formats
     deckcast::media
     deckcast::net
+    deckcast::tags
   TESTS
     tests/album_test.cpp
+    tests/cover_art_test.cpp
     tests/ctdb_test.cpp
     tests/cue_sheet_test.cpp
     tests/disc_test.cpp

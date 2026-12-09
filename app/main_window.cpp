@@ -29,9 +29,9 @@ std::vector<ui::Column> track_columns() {
         c.sortable = false;
         return c;
     };
-    return {col("#", 44, 0, true),      col("Title", 200, 2, false),  col("Artist", 140, 1, false),
+    return {col("#", 44, 0, true),      col("Title", 150, 2, false),  col("Artist", 110, 1, false),
             col("Start", 76, 0, true),  col("Length", 76, 0, true),   col("Gap", 76, 0, true),
-            col("ISRC", 136, 0, false), col("Copy CRC", 92, 0, true), col("Status", 230, 0, false)};
+            col("ISRC", 136, 0, false), col("Copy CRC", 92, 0, true), col("Status", 220, 0, false)};
 }
 
 /// Gives the codec of an output format.
@@ -132,6 +132,7 @@ MainWindow::~MainWindow() {
     cancel_ = true;
     wait_for_worker();
     wait_for_database();
+    wait_for_cover();
     if (!settings_path_.empty()) {
         save_settings(settings_, settings_path_);
     }
@@ -187,8 +188,15 @@ void MainWindow::build() {
     release_list_->set_fixed_size({240, 0});
     release_list_->on_change([this](std::size_t i) { choose_release(i); });
 
-    table_ = &page.emplace<ui::Table>(track_columns(), model_, ui::SelectionMode::single);
+    // The track table, with the cover of the album on its right.
+    auto& table_row = page.emplace<ui::Stack>(ui::Axis::horizontal, 16.0f);
+    table_row.set_flex(1);
+    table_row.set_align(ui::Align::start);
+    table_ = &table_row.emplace<ui::Table>(track_columns(), model_, ui::SelectionMode::single);
     table_->set_flex(1);
+    cover_view_ = &table_row.emplace<ui::ImageView>(180.0f);
+    cover_view_->set_fit(ui::ImageFit::cover);
+    cover_view_->set_accessible_name("Album cover");
     table_->set_grid_lines(ui::GridLines::both);
     table_->on_selection_change([this] { show_selected_track(); });
 
@@ -381,6 +389,53 @@ void MainWindow::choose_release(std::size_t index) {
     const int release = index < loaded_->releases.size() ? static_cast<int>(index) : -1;
     album_ = choose_album(loaded_->disc, loaded_->releases, release);
     show_album();
+    load_cover();
+}
+
+/// Clears the cover, then gets and decodes the new one on the cover thread. While a request runs,
+/// a new request only takes its number: the running one starts it again when it ends, so the UI
+/// thread never waits for the network.
+void MainWindow::load_cover() {
+    cover_view_->clear_image();
+    album_.cover.reset();
+    ++cover_request_;
+    if (cover_busy_) {
+        return;
+    }
+    cover_busy_ = true;
+    wait_for_cover();
+    cover_thread_ = std::thread([this, request = cover_request_, album = album_, online = settings_.online] {
+        auto cover = source_->fetch_cover(album, online);
+        std::optional<CoverArt> art;
+        std::shared_ptr<const ui::Image> image;
+        if (cover.ok() && cover.value()) {
+            auto decoded = ui::decode_image(cover.value()->data, cover.value()->mime_type);
+            if (decoded.ok()) {
+                art = std::move(*cover.value());
+                image = std::make_shared<const ui::Image>(std::move(decoded).value());
+            }
+        }
+        post_([this, request, art = std::move(art), image = std::move(image)]() mutable {
+            cover_busy_ = false;
+            if (request != cover_request_) {
+                --cover_request_;  // load_cover() counts it again.
+                load_cover();
+                return;
+            }
+            album_.cover = std::move(art);
+            if (image) {
+                cover_view_->set_image(std::move(image));
+            }
+            root_.context().invalidate();
+        });
+    });
+}
+
+/// Joins the cover thread.
+void MainWindow::wait_for_cover() {
+    if (cover_thread_.joinable()) {
+        cover_thread_.join();
+    }
 }
 
 /// Copies the album data into the fields and the table.

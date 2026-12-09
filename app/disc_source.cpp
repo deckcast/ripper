@@ -6,8 +6,17 @@
 #include <deckcast/cd/drive.hpp>
 #include <deckcast/net/http.hpp>
 #include <deckcast/net/musicbrainz.hpp>
+#include <deckcast/ripper/cover_art.hpp>
 #include <deckcast/ripper/demo_disc.hpp>
 #include <deckcast/ripper/version.hpp>
+#include <deckcast/ui/image.hpp>
+
+#include <array>
+#include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <system_error>
 
 namespace dc::ripper::app {
 
@@ -105,6 +114,17 @@ public:
         return ripper::rip_image(raw, disc.disc, album, settings, progress, cancel);
     }
 
+    /// Downloads the cover of the release.
+    Result<std::optional<CoverArt>> fetch_cover(const AlbumMetadata& album, bool online) override {
+        if (!online || album.release_id.empty()) {
+            return std::optional<CoverArt>{};
+        }
+        net::CurlClientOptions http_options;
+        http_options.user_agent = std::string(user_agent());
+        auto http = net::make_curl_client(http_options);
+        return fetch_cover_art(*http, album.release_id);
+    }
+
     /// Opens the tray.
     Result<void> eject(const std::string& drive) override {
         auto opened = cd::Drive::open(drive);
@@ -148,14 +168,61 @@ public:
         return ripper::rip_image(reader, disc.disc, album, settings, progress, cancel);
     }
 
+    /// Gives the cover of the demo album: a PNG with the colours of the suite, made the first time.
+    Result<std::optional<CoverArt>> fetch_cover(const AlbumMetadata& /*album*/, bool /*online*/) override {
+        if (!cover_) {
+            auto made = demo_cover();
+            if (!made.ok()) {
+                return made.error();
+            }
+            cover_ = std::move(made).value();
+        }
+        return std::optional<CoverArt>{*cover_};
+    }
+
     /// Does nothing.
     Result<void> eject(const std::string& /*drive*/) override { return {}; }
 
 private:
     int delay_us_;
+    std::optional<CoverArt> cover_;
 };
 
 }  // namespace
+
+/// Draws rings of the suite colours on a dark ground, then reads the PNG file back as bytes.
+Result<CoverArt> demo_cover() {
+    constexpr int kSide = 320;
+    ui::Image image;
+    image.width = kSide;
+    image.height = kSide;
+    image.pixels.resize(static_cast<std::size_t>(kSide) * kSide);
+    // Signal orange, laser blue, stage mint, on-air red and tag amber: the track titles of the demo.
+    const std::array<ui::Color, 5> rings{ui::Color::hex(0xFF5A1F), ui::Color::hex(0x4D8DFF), ui::Color::hex(0x2EE6A6),
+                                         ui::Color::hex(0xFF3B5C), ui::Color::hex(0xFFC21A)};
+    for (int y = 0; y < kSide; ++y) {
+        for (int x = 0; x < kSide; ++x) {
+            const float dx = static_cast<float>(x) - kSide * 0.5F;
+            const float dy = static_cast<float>(y) - kSide * 0.5F;
+            const float r = std::sqrt(dx * dx + dy * dy);
+            const auto ring = static_cast<std::size_t>(r / 26.0F);
+            const bool line = ring < rings.size() && std::fmod(r, 26.0F) < 14.0F;
+            image.pixels[static_cast<std::size_t>(y) * kSide + static_cast<std::size_t>(x)] =
+                line ? rings[ring] : ui::Color::hex(0x0E0F13);
+        }
+    }
+    const auto file = std::filesystem::temp_directory_path() / "deckcast-ripper-demo-cover.png";
+    if (auto ok = ui::write_png(image, file); !ok.ok()) {
+        return ok.error();
+    }
+    std::ifstream in(file, std::ios::binary);
+    const std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    in.close();
+    std::error_code ec;
+    std::filesystem::remove(file, ec);
+    const auto* p = reinterpret_cast<const std::byte*>(bytes.data());
+    return CoverArt{"image/png", {p, p + bytes.size()}};
+}
 
 /// Makes the drive source.
 std::unique_ptr<DiscSource> make_drive_source() {

@@ -9,6 +9,7 @@ The rip engine is the library `ripper_engine` in `libs/engine`, namespace `dc::r
 | `deckcast/ripper/disc.hpp` | `DiscInfo`, `read_disc`, `identify_disc` and `to_disc_toc`: the TOC, CD-TEXT, pregaps, ISRCs, catalogue number and disc IDs |
 | `deckcast/ripper/album.hpp` | `AlbumMetadata`, `TrackMetadata`, `album_from_cd_text`, `album_from_release`, `empty_album` and `track_tags` |
 | `deckcast/ripper/accuraterip_db.hpp` | `AccurateRipData` and `fetch_accuraterip` |
+| `deckcast/ripper/cover_art.hpp` | `fetch_cover_art`, `embed_cover`, `write_cover_file` and `image_mime_type`: the front cover from the Cover Art Archive |
 | `deckcast/ripper/ctdb.hpp` | `fetch_ctdb`: the CTDB lookup. The checksums and the check are in core (`deckcast/cd/ctdb.hpp`) |
 | `deckcast/ripper/raw_reader.hpp` | `RawSectorReader` and `DriveRawReader`: raw sectors of any type, with the sub-channel |
 | `deckcast/ripper/karaoke.hpp` | `CdgFormat`, `detect_cdg`, `rip_cdg`, `CdgReport` and `cdg_file_for` |
@@ -27,6 +28,8 @@ The rip engine is the library `ripper_engine` in `libs/engine`, namespace `dc::r
 3. `fetch_accuraterip()` gets the AccurateRip database file of the disc, and `fetch_ctdb()` gets the CTDB entries. A disc that is not in a database is not an error.
 4. `rip_album()` rips the tracks, writes the files, waits for the encodes, and checks the tracks against AccurateRip and CTDB.
 5. For a CD+G disc, `rip_cdg_files()` writes a `.cdg` file for each track.
+
+When `AlbumMetadata::cover` has a cover, `rip_album()` puts it into the tags of each encoded file as the front cover (with `dc::tags`), and writes it into the folder of the rip as `cover.jpg` or `cover.png`. `fetch_cover_art()` gets the 500-pixel front cover of a MusicBrainz release from the Cover Art Archive. A cover that fails does not fail the rip: `RipReport::cover_error` and the log tell why.
 
 See [discs.md](discs.md) for CTDB, CD+G and disc images.
 
@@ -61,7 +64,7 @@ The tags have the FFmpeg names that `dc_media` writes: `artist`, `album_artist`,
 
 ## Tests
 
-The tests rip an emulated disc (`external/core/libs/cd/tests/emulated_disc.hpp`) of three tracks with pregaps. They check the sectors of each file in each gap mode, the read offset correction, the FLAC encode, the AccurateRip result, a rip of one track, a suspicious sector, a cancel and a file that exists. A fake HTTP client tests the AccurateRip download and the CTDB lookup. The CD+G and image tests use an emulated disc for raw reads (`libs/engine/tests/raw_disc.hpp`) with CD+G packs in each layout, sectors that read wrong once, sectors that always read differently, and sectors that fail. The demo disc has CD+G graphics, so the window tests rip `.cdg` files too.
+The tests rip an emulated disc (`external/core/libs/cd/tests/emulated_disc.hpp`) of three tracks with pregaps. They check the sectors of each file in each gap mode, the read offset correction, the FLAC encode, the AccurateRip result, a rip of one track, a suspicious sector, a cancel and a file that exists. A fake HTTP client tests the AccurateRip download, the CTDB lookup and the cover download. The FLAC test checks the front cover in the tags and the cover file. The CD+G and image tests use an emulated disc for raw reads (`libs/engine/tests/raw_disc.hpp`) with CD+G packs in each layout, sectors that read wrong once, sectors that always read differently, and sectors that fail. The demo disc has CD+G graphics, so the window tests rip `.cdg` files too.
 
 ## Benchmarks
 

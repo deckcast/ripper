@@ -64,6 +64,13 @@ TEST(MainWindow, ReadsAndRipsTheDemoDisc) {
     ASSERT_EQ(window.state(), MainWindow::State::ready);
     EXPECT_EQ(window.album().title, "Rip. Tag. Mix. Sing. Cast.");
     EXPECT_EQ(window.album().tracks.size(), 8U);
+    // The demo source gives a cover, which the window shows and the rip puts in the files.
+    window.wait_for_cover();
+    posts.drain();
+    ASSERT_TRUE(window.album().cover.has_value());
+    EXPECT_EQ(window.album().cover->mime_type, "image/png");
+    ASSERT_NE(window.cover_view().image(), nullptr);
+    EXPECT_EQ(window.cover_view().image()->width, 320);
 
     window.start_rip();
     EXPECT_EQ(window.state(), MainWindow::State::ripping);
@@ -82,6 +89,8 @@ TEST(MainWindow, ReadsAndRipsTheDemoDisc) {
     EXPECT_EQ(window.last_report()->cdg->tracks.size(), 8U);
     EXPECT_EQ(window.last_report()->cdg->dropped(), 0);
     EXPECT_TRUE(std::filesystem::exists(cdg_file_for(window.last_report()->tracks.front().output)));
+    EXPECT_EQ(window.last_report()->cover.filename(), "cover.png");
+    EXPECT_TRUE(std::filesystem::exists(window.last_report()->cover));
     std::filesystem::remove_all(dir, ec);
 }
 

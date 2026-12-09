@@ -99,6 +99,12 @@ public:
     /// Sets the output folder, as a choice in the folder dialog does.
     void set_output_folder(const std::filesystem::path& folder);
 
+    /// Waits until the cover thread stops. The tests use it.
+    void wait_for_cover();
+
+    /// Gives the cover view next to the track table.
+    [[nodiscard]] const ui::ImageView& cover_view() const noexcept { return *cover_view_; }
+
     /// Waits until the database thread stops. The tests use it.
     void wait_for_database();
 
@@ -159,6 +165,8 @@ private:
     void start_image_rip(const RipSettings& settings);
     /// Shows the result of a disc image rip.
     void apply_image_report(Result<ImageReport> report);
+    /// Gets the cover of the album on the cover thread, and shows it. A newer request replaces an older one.
+    void load_cover();
     /// Sets the text of the rip button and the disc image box for the loaded disc.
     void update_rip_controls();
     /// Asks for a database file with the file dialog, and connects to it.
@@ -188,6 +196,9 @@ private:
     std::mutex catalog_mutex_;             ///< Locks catalog_. The worker and the database thread use it.
     std::unique_ptr<RipCatalog> catalog_;  ///< The connected database, or nullptr.
     std::thread database_thread_;
+    std::thread cover_thread_;   ///< Gets and decodes the cover.
+    int cover_request_{0};       ///< The number of the last cover request. Older results are dropped.
+    bool cover_busy_{false};     ///< True while the cover thread runs a request.
     std::string database_name_;  ///< The name of the connected database, or empty.
     bool connecting_{false};
     std::string disc_facts_;  ///< The disc facts on the right of the status bar.
@@ -229,6 +240,7 @@ private:
     ui::CheckBox* library_box_{nullptr};
     ui::Button* rip_button_{nullptr};
     ui::CheckBox* image_box_{nullptr};
+    ui::ImageView* cover_view_{nullptr};
     ui::Button* cancel_button_{nullptr};
     ui::ProgressBar* progress_{nullptr};
     ui::Label* progress_text_{nullptr};

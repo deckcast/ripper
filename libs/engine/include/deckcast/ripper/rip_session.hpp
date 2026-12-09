@@ -80,6 +80,8 @@ struct RipReport {
     bool ctdb_found{false};           ///< True when the CTDB database has the disc.
     std::optional<CdgReport> cdg;     ///< The .cdg files, when the program wrote them (see rip_cdg_files()).
     std::string cdg_error;            ///< Why the .cdg files failed, or empty.
+    std::filesystem::path cover;  ///< The cover file in the folder of the rip, or empty when the album has no cover.
+    std::string cover_error;      ///< Why the cover could not go into a file, or empty.
 
     /// Tells if all tracks are secure, encoded and, when a database has the disc, accurate in it, and
     /// the .cdg files (when there are any) have all graphics.
@@ -105,6 +107,8 @@ struct RipEvents {
 /// file. When cancel becomes true, the rip stops at the next block and fails with conflict; the
 /// files of the track that was ripping are removed. A read that fails fails the rip with its error.
 /// A track with suspicious sectors is kept, and the report and the log name the sectors.
+/// When the album has a cover, the rip puts it into each encoded file and writes it into the folder
+/// as "cover.jpg" or "cover.png". A cover that fails does not fail the rip: cover_error tells why.
 /// When ctdb has the disc and the rip has all audio tracks, each track is also checked against the
 /// CTDB track checksums, with the search for a different offset (see cd::CtdbAccumulator).
 [[nodiscard]] Result<RipReport> rip_album(cd::SectorReader& reader, const DiscInfo& disc, const AlbumMetadata& album,

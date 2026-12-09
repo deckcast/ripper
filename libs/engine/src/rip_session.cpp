@@ -7,6 +7,7 @@
 #include <deckcast/cd/mmc.hpp>
 #include <deckcast/cd/rip_log.hpp>
 #include <deckcast/media/encode_queue.hpp>
+#include <deckcast/ripper/cover_art.hpp>
 #include <deckcast/ripper/cue_sheet.hpp>
 #include <deckcast/ripper/version.hpp>
 #include <deckcast/ripper/wav_writer.hpp>
@@ -414,6 +415,25 @@ Result<RipReport> rip_album(cd::SectorReader& reader, const DiscInfo& disc, cons
     auto stem = media::expand_output_template("{album}", track_tags(album, report.tracks.front().number, track_total),
                                               name_codec);
     const std::string base = stem.ok() ? stem.value().stem().string() : std::string("Rip");
+
+    // The cover: in the tags of each encoded file, and as a file in the folder.
+    if (album.cover && !album.cover->data.empty()) {
+        if (settings.codec) {
+            for (const auto& t : report.tracks) {
+                if (!t.encoded || !t.encode_error.empty()) {
+                    continue;
+                }
+                if (auto ok = embed_cover(t.output, *album.cover); !ok.ok() && report.cover_error.empty()) {
+                    report.cover_error = ok.error().message;
+                }
+            }
+        }
+        if (auto file = write_cover_file(folder, *album.cover, settings.overwrite); file.ok()) {
+            report.cover = file.value();
+        } else if (report.cover_error.empty()) {
+            report.cover_error = file.error().message;
+        }
+    }
     const bool all_tracks = static_cast<int>(report.tracks.size()) == track_total;
 
     if (settings.write_cue && all_tracks) {
@@ -467,6 +487,12 @@ Result<RipReport> rip_album(cd::SectorReader& reader, const DiscInfo& disc, cons
     }
     report.log_text += "Output format: " + std::string(codec_name(settings.codec)) + "\n";
     report.log_text += ctdb_log(ctdb, report);
+    if (!report.cover.empty()) {
+        report.log_text += "Cover: " + report.cover.filename().string() + "\n";
+    }
+    if (!report.cover_error.empty()) {
+        report.log_text += "Cover failed: " + report.cover_error + "\n";
+    }
     for (const auto& t : report.tracks) {
         if (!t.encode_error.empty()) {
             report.log_text += "Track " + std::to_string(t.number) + " encode failed: " + t.encode_error + "\n";

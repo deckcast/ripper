@@ -4,6 +4,7 @@
 #include <gtest/gtest.h>
 
 #include <deckcast/cd/crc.hpp>
+#include <deckcast/tags/tags.hpp>
 
 #include <atomic>
 #include <string>
@@ -125,9 +126,22 @@ TEST(RipSession, EncodesFlacAndRemovesWav) {
             ++encodes_done;
         }
     };
-    auto report = rip_album(reader, f.info, f.album, settings, std::nullopt, events);
+    auto album = f.album;
+    const std::string jpeg("\xFF\xD8\xFF\xE0 cover", 10);
+    const auto* bytes = reinterpret_cast<const std::byte*>(jpeg.data());
+    album.cover = CoverArt{"image/jpeg", {bytes, bytes + jpeg.size()}};
+    auto report = rip_album(reader, f.info, album, settings, std::nullopt, events);
     ASSERT_TRUE(report.ok()) << report.error().message;
     EXPECT_EQ(encodes_done.load(), 3);
+    // The cover is in each file and in the folder.
+    EXPECT_TRUE(report.value().cover_error.empty()) << report.value().cover_error;
+    EXPECT_EQ(report.value().cover.filename(), "cover.jpg");
+    EXPECT_TRUE(std::filesystem::exists(report.value().cover));
+    auto tags = tags::read_tags(report.value().tracks.front().output);
+    ASSERT_TRUE(tags.ok());
+    ASSERT_EQ(tags.value().pictures.size(), 1U);
+    EXPECT_EQ(tags.value().pictures[0].type, tags::PictureType::front_cover);
+    EXPECT_EQ(tags.value().pictures[0].data, album.cover->data);
     for (const auto& t : report.value().tracks) {
         EXPECT_TRUE(t.encoded) << t.encode_error;
         EXPECT_EQ(t.output.extension(), ".flac");

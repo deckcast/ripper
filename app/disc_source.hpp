@@ -59,9 +59,16 @@ public:
                                                         const std::function<void(double)>& progress,
                                                         const std::atomic<bool>* cancel) = 0;
 
+    /// Gets the front cover of the album: from the Cover Art Archive for a MusicBrainz release when
+    /// online is true. An album with no cover gives nothing. It runs on a worker thread.
+    [[nodiscard]] virtual Result<std::optional<CoverArt>> fetch_cover(const AlbumMetadata& album, bool online) = 0;
+
     /// Opens the tray of a drive.
     [[nodiscard]] virtual Result<void> eject(const std::string& drive) = 0;
 };
+
+/// Makes the cover of the demo album: a PNG image of 320 by 320 pixels.
+[[nodiscard]] Result<CoverArt> demo_cover();
 
 /// Makes the source of the CD drives of the system.
 [[nodiscard]] std::unique_ptr<DiscSource> make_drive_source();
