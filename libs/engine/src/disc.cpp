@@ -25,6 +25,29 @@ int DiscInfo::audio_track_count() const {
     return static_cast<int>(toc.audio_tracks().size());
 }
 
+/// A disc with no audio, or a CD-i disc, keeps its data only in an image.
+bool DiscInfo::needs_image() const {
+    return toc.audio_tracks().empty() || toc.disc_type == cd::DiscType::cd_i;
+}
+
+/// Names the disc from its type, its tracks and its CD+G graphics.
+std::string DiscInfo::kind() const {
+    if (toc.disc_type == cd::DiscType::cd_i) {
+        return "CD-i";
+    }
+    const auto audio = toc.audio_tracks().size();
+    if (audio == 0) {
+        return toc.disc_type == cd::DiscType::cd_rom_xa ? "CD-ROM XA" : "Data CD";
+    }
+    if (cdg) {
+        return "CD+G";
+    }
+    if (audio < toc.tracks.size()) {
+        return toc.tracks.front().audio ? "Enhanced CD" : "Mixed-mode CD";
+    }
+    return "Audio CD";
+}
+
 /// Uses the audio tracks and the audio lead-out, so that an enhanced CD gives the TOC of its audio session.
 net::DiscToc to_disc_toc(const cd::Toc& toc) {
     net::DiscToc out;
@@ -47,12 +70,13 @@ Result<DiscInfo> identify_disc(const cd::Toc& toc, const cd::QSource& q, std::op
         return fail(ErrorCode::invalid_argument, "The TOC of the disc is not valid");
     }
     const auto audio = toc.audio_tracks();
-    if (audio.empty()) {
-        return fail(ErrorCode::invalid_argument, "The disc has no audio track");
-    }
     DiscInfo info;
     info.toc = toc;
     info.cd_text = std::move(cd_text);
+    if (audio.empty()) {
+        info.scan_note = "The disc has no audio track";
+        return info;
+    }
     info.pregaps.assign(audio.size(), 0);
     info.isrcs.assign(audio.size(), std::string{});
     info.freedb_id = cd::freedb_disc_id(toc);
@@ -112,6 +136,10 @@ Result<DiscInfo> read_disc(cd::Drive& drive, const cd::ScanOptions& scan, const 
         return info.error();
     }
     info.value().drive = identity.value();
+    if (!info.value().toc.audio_tracks().empty()) {
+        DriveRawReader raw(drive);
+        info.value().cdg = detect_cdg(raw, info.value().toc);
+    }
     return info;
 }
 

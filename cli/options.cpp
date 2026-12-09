@@ -97,6 +97,10 @@ std::string usage() {
            "  --release N          Use the Nth MusicBrainz release, from 1 (default: the best match)\n"
            "  --no-musicbrainz     Do not look up the album at MusicBrainz\n"
            "  --no-accuraterip     Do not get the AccurateRip database\n"
+           "  --no-ctdb            Do not check the rip against the CUETools database (CTDB)\n"
+           "  --no-cdg             Do not write .cdg files for a CD+G disc\n"
+           "  --image              Rip a disc image (BIN, CUE and SUB) and no track files\n"
+           "  --no-sub             Do not write the SUB file (the sub-channel) of a disc image\n"
            "  --library            Add the files to the shared DeckCast library and record the rip\n"
            "  --database FILE      Add the files to the library in a SQLite database file\n"
            "  --keep-wav           Keep the WAV files after the encode\n"
@@ -107,6 +111,8 @@ std::string usage() {
            "\n"
            "Exit status: 0 when all tracks are secure and accurate (or the disc is not in AccurateRip),\n"
            "2 when the rip ended with problems or the library step failed, and 1 for an error.\n"
+           "\n"
+           "A disc with no audio track, or a CD-i disc, always gets a disc image.\n"
            "\n"
            "Without --library or --database, the program uses no database and writes the files only.\n"
            "--library uses the shared DeckCast database: DECKCAST_DATABASE, database.json or the\n"
@@ -259,6 +265,14 @@ Result<Options> parse_options(const std::vector<std::string>& args) {
             o.musicbrainz = false;
         } else if (a == "--no-accuraterip") {
             o.accuraterip = false;
+        } else if (a == "--no-ctdb") {
+            o.ctdb = false;
+        } else if (a == "--no-cdg") {
+            o.settings.write_cdg = false;
+        } else if (a == "--image") {
+            o.image = true;
+        } else if (a == "--no-sub") {
+            o.image_sub = false;
         } else if (a == "--library") {
             o.database = kSharedLibrary;
         } else if (a == "--database") {

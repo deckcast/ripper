@@ -13,18 +13,20 @@
 5. Select the format, the gap mode, the read offset of the drive and the output folder. Type the folder, or click **Browse...** to choose it in the folder dialog. When a database is connected, keep **Add to library** on to add the files to its library. See [library.md](library.md).
 6. Click **Start ripping**. The Status column shows the progress of each track. **Cancel** stops the rip.
 
+The status bar shows the kind of the disc: Audio CD, CD+G, CD-i, Enhanced CD, Mixed-mode CD or Data CD. For a CD+G disc, the rip also writes a `.cdg` file next to each audio file. Turn on **Disc image** to rip a disc image (BIN, CUE and SUB) in place of track files. For a CD-i disc or a disc with no audio, **Disc image** is always on, and the button is **Rip disc image**. See [discs.md](discs.md).
+
 ## Status of a track
 
 | Status | Meaning |
 | --- | --- |
-| Accurate (N) | The AccurateRip checksum matches. N is the number of other rips with the same checksum |
-| Not accurate | The disc is in AccurateRip, but no rip has this checksum. The rip can have errors, or the disc is a different pressing |
-| Secure | Each sector gave the same data in two or more reads. The disc is not in AccurateRip |
+| Accurate (AR N, CTDB M) | The checksums match. N and M are the numbers of other rips with the same checksum in AccurateRip and in CTDB. Only the databases that have the disc are shown |
+| Not accurate (...) | A database has the disc, but no rip in it has this checksum ("no"). The rip can have errors, or the disc is a different pressing |
+| Secure | Each sector gave the same data in two or more reads. The disc is not in AccurateRip or CTDB |
 | N suspicious | N sectors did not give the same data twice. Read the log |
 
 ## Settings
 
-The program keeps the output folder, the format, the gap mode, the read offset and **Add to library** in `settings.json`:
+The program keeps the output folder, the format, the gap mode, the read offset, **Disc image** and **Add to library** in `settings.json`:
 
 | System | Folder |
 | --- | --- |

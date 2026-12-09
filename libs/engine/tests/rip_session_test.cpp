@@ -269,5 +269,115 @@ TEST(DemoDisc, RipsSecurely) {
     EXPECT_FALSE(std::all_of(audio.begin(), audio.begin() + 2352, [](std::uint8_t b) { return b == 0; }));
 }
 
+/// Checks the .cdg files of a rip of the demo disc: the CD+G detection finds the demo layout, and
+/// each file holds the packs of the sectors of its track file.
+TEST(DemoDisc, WritesCdgFiles) {
+    test::TestDir dir;
+    DemoSectorReader reader;
+    const auto info = demo_disc_info();
+    EXPECT_EQ(info.kind(), "CD+G");
+    const auto found = detect_cdg(reader, info.toc);
+    ASSERT_TRUE(found.has_value());
+    EXPECT_EQ(found->layout, info.cdg->layout);
+    auto settings = wav_settings(dir.path());
+    settings.tracks = {2, 3};
+    auto report = rip_album(reader, info, demo_album(), settings, std::nullopt);
+    ASSERT_TRUE(report.ok()) << report.error().message;
+    std::vector<int> seen;
+    auto cdg = rip_cdg_files(reader, info, report.value(), settings, [&](int track, double p) {
+        if (p >= 1.0) {
+            seen.push_back(track);
+        }
+    });
+    ASSERT_TRUE(cdg.ok()) << cdg.error().message;
+    EXPECT_EQ(seen, (std::vector<int>{2, 3}));
+    EXPECT_EQ(cdg.value().dropped(), 0);
+    const auto& t = report.value().tracks[0];
+    const auto file = test::read_file(cdg_file_for(t.output));
+    EXPECT_EQ(cdg_file_for(t.output).filename(), "02 Laser Blue.cdg");
+    ASSERT_EQ(file.size(), static_cast<std::size_t>(t.plan.sectors()) * 96);
+    std::vector<std::uint8_t> packs(file.size() + 96);
+    ASSERT_TRUE(reader.read_raw(t.plan.first, 1, cd::SubchannelMode::rw, std::span(packs).first(2352 + 96)).ok());
+    EXPECT_TRUE(std::equal(file.begin(), file.begin() + 96, packs.begin() + 2352));
+    EXPECT_EQ(cdg.value().tracks[0].cdg_packs, t.plan.sectors() * 4);
+
+    DiscInfo plain = info;
+    plain.cdg.reset();
+    EXPECT_EQ(rip_cdg_files(reader, plain, report.value(), settings).error().code, ErrorCode::invalid_argument);
+}
+
+/// Checks the name of an image: the folder of the pattern and the album title, or the disc kind.
+TEST(RipSession, ImagePath) {
+    RipSettings settings;
+    settings.output_dir = "out";
+    auto album = demo_album();
+    const auto info = demo_disc_info();
+    auto path = image_path(settings, album, info);
+    ASSERT_TRUE(path.ok());
+    // A file system name cannot end with a dot, so the folder has no last dot.
+    EXPECT_EQ(path.value(), std::filesystem::path("out") / "The DeckCast Band" / "Rip. Tag. Mix. Sing. Cast" /
+                                "Rip. Tag. Mix. Sing. Cast.bin");
+    DiscInfo cd_i;
+    cd::TocTrack t;
+    t.number = 1;
+    t.audio = false;
+    cd_i.toc.tracks = {t};
+    cd_i.toc.leadout = 1000;
+    cd_i.toc.disc_type = cd::DiscType::cd_i;
+    settings.name_pattern = "{track:2} {title}";
+    path = image_path(settings, {}, cd_i);
+    ASSERT_TRUE(path.ok());
+    EXPECT_EQ(path.value().parent_path(), std::filesystem::path("out"));
+    EXPECT_TRUE(path.value().filename().string().starts_with("CD-i "));
+    EXPECT_EQ(path.value().extension(), ".bin");
+}
+
+/// Checks the CTDB result of a rip of all tracks: a matching entry makes each track accurate, and
+/// an entry that does not match makes the rip fail its check.
+TEST(DemoDisc, ChecksCtdb) {
+    test::TestDir dir;
+    DemoSectorReader reader;
+    const auto info = demo_disc_info();
+    CtdbAccumulator expected(info.toc);
+    std::vector<std::uint8_t> audio(cd::sector_bytes);
+    for (std::int32_t s = 0; s < info.toc.leadout; ++s) {
+        ASSERT_TRUE(reader.read(s, 1, audio, {}).ok());
+        expected.add(audio);
+    }
+    CtdbData data;
+    data.found = true;
+    CtdbEntry entry;
+    entry.toc = ctdb_toc(info.toc);
+    entry.confidence = 3;
+    entry.track_crcs = expected.track_crcs();
+    data.entries = {entry};
+    auto settings = wav_settings(dir.path());
+    auto report = rip_album(reader, info, demo_album(), settings, std::nullopt, {}, nullptr, data);
+    ASSERT_TRUE(report.ok()) << report.error().message;
+    EXPECT_TRUE(report.value().ctdb_found);
+    EXPECT_TRUE(report.value().ok());
+    for (const auto& t : report.value().tracks) {
+        ASSERT_TRUE(t.ctdb.has_value());
+        EXPECT_TRUE(t.ctdb->accurate()) << t.number;
+        EXPECT_EQ(t.ctdb->confidence, 3);
+    }
+    EXPECT_NE(report.value().log_text.find("CTDB: 1 entries"), std::string::npos);
+    EXPECT_NE(report.value().log_text.find("accurate (confidence 3 of 3)"), std::string::npos);
+
+    data.entries[0].track_crcs[4] ^= 1U;
+    settings.overwrite = true;
+    report = rip_album(reader, info, demo_album(), settings, std::nullopt, {}, nullptr, data);
+    ASSERT_TRUE(report.ok());
+    EXPECT_FALSE(report.value().tracks[4].ctdb->accurate());
+    EXPECT_FALSE(report.value().ok());
+
+    // A rip of some tracks is not checked.
+    settings.tracks = {1};
+    report = rip_album(reader, info, demo_album(), settings, std::nullopt, {}, nullptr, data);
+    ASSERT_TRUE(report.ok());
+    EXPECT_FALSE(report.value().ctdb_found);
+    EXPECT_NE(report.value().log_text.find("does not have all tracks"), std::string::npos);
+}
+
 }  // namespace
 }  // namespace dc::ripper

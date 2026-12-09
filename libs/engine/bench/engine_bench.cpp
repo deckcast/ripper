@@ -4,6 +4,7 @@
 // Benchmarks of the rip engine: the WAV writer, the gap plan, the rip of an album from an emulated
 // disc (the rip itself, the routing into the files and the CRCs), and the rip with the FLAC encode.
 // The track table formats the time of each row on each repaint, so the formatting is measured too.
+// The CTDB checksums, the CD+G rip and the disc image rip are measured on one minute of an emulated disc.
 
 #include <benchmark/benchmark.h>
 
@@ -12,11 +13,15 @@
 #include <system_error>
 #include <vector>
 
+#include "deckcast/ripper/ctdb.hpp"
+#include "deckcast/ripper/disc_image.hpp"
 #include "deckcast/ripper/gap_plan.hpp"
+#include "deckcast/ripper/karaoke.hpp"
 #include "deckcast/ripper/rip_session.hpp"
 #include "deckcast/ripper/time_format.hpp"
 #include "deckcast/ripper/wav_writer.hpp"
 #include "emulated_disc.hpp"
+#include "raw_disc.hpp"
 
 namespace {
 
@@ -114,5 +119,96 @@ void BM_RipAlbum10Seconds(benchmark::State& state) {
     state.SetBytesProcessed(state.iterations() * 750 * 2352);
 }
 BENCHMARK(BM_RipAlbum10Seconds)->Arg(0)->Arg(1)->Unit(benchmark::kMillisecond);
+
+/// The sectors of one minute.
+constexpr std::int32_t kMinute = 60 * 75;
+
+/// Makes a TOC of one minute with three audio tracks.
+dc::cd::Toc minute_toc(bool audio) {
+    dc::cd::Toc toc;
+    for (const std::int32_t lba : {0, 1500, 3000}) {
+        dc::cd::TocTrack t;
+        t.number = static_cast<int>(toc.tracks.size()) + 1;
+        t.lba = lba;
+        t.audio = audio;
+        toc.tracks.push_back(t);
+    }
+    toc.leadout = kMinute;
+    return toc;
+}
+
+/// Measures the CTDB checksums of one minute of audio, added in blocks of 26 sectors as a rip does.
+void BM_CtdbAccumulateMinute(benchmark::State& state) {
+    const auto toc = minute_toc(true);
+    std::vector<std::uint8_t> block(26 * 2352);
+    for (std::size_t i = 0; i < block.size(); ++i) {
+        block[i] = static_cast<std::uint8_t>(i * 7U);
+    }
+    for (auto _ : state) {
+        ripper::CtdbAccumulator acc(toc);
+        while (!acc.complete()) {
+            acc.add(block);
+        }
+        benchmark::DoNotOptimize(acc.complete());
+    }
+    state.SetBytesProcessed(static_cast<std::int64_t>(state.iterations()) * kMinute * 2352);
+}
+BENCHMARK(BM_CtdbAccumulateMinute)->Unit(benchmark::kMillisecond);
+
+/// Measures the CTDB check of three tracks: the checksum at each of the 11761 shifts of each track.
+void BM_CtdbMatchThreeTracks(benchmark::State& state) {
+    const auto toc = minute_toc(true);
+    ripper::CtdbAccumulator acc(toc);
+    std::vector<std::uint8_t> block(26 * 2352, 3);
+    while (!acc.complete()) {
+        acc.add(block);
+    }
+    ripper::CtdbData data;
+    data.found = true;
+    ripper::CtdbEntry entry;
+    entry.toc = "x";
+    entry.confidence = 1;
+    entry.track_crcs = {1, 2, 3};
+    data.entries = {entry};
+    for (auto _ : state) {
+        benchmark::DoNotOptimize(acc.match(data));
+    }
+}
+BENCHMARK(BM_CtdbMatchThreeTracks)->Unit(benchmark::kMillisecond);
+
+/// Measures the .cdg files of one minute of an emulated CD+G disc: the reads, the decode and the writes.
+void BM_RipCdgMinute(benchmark::State& state) {
+    BenchDir dir("ripper_bench_cdg");
+    ripper::test::RawDisc disc(kMinute);
+    disc.set_subchannel(dc::cd::encode_rw(ripper::test::make_cdg_packs(kMinute), dc::cd::RwLayout::swap_delay));
+    const auto toc = minute_toc(true);
+    const ripper::CdgFormat format{dc::cd::SubchannelMode::raw, dc::cd::RwLayout::swap_delay, 0};
+    const std::vector<ripper::TrackFile> files{
+        {0, 1, 0, 1500, 0, 0}, {1, 2, 1500, 3000, 1500, 0}, {2, 3, 3000, kMinute, 3000, 0}};
+    const std::vector<std::filesystem::path> outputs{dir.path() / "1.cdg", dir.path() / "2.cdg", dir.path() / "3.cdg"};
+    ripper::CdgSettings settings;
+    settings.overwrite = true;
+    for (auto _ : state) {
+        benchmark::DoNotOptimize(ripper::rip_cdg(disc, toc, format, files, outputs, settings));
+    }
+    state.SetItemsProcessed(static_cast<std::int64_t>(state.iterations()) * kMinute);
+}
+BENCHMARK(BM_RipCdgMinute)->Unit(benchmark::kMillisecond);
+
+/// Measures a disc image of one minute with two reads of each sector and the SUB file.
+void BM_RipImageMinute(benchmark::State& state) {
+    BenchDir dir("ripper_bench_image");
+    ripper::test::RawDisc disc(kMinute);
+    ripper::DiscInfo info;
+    info.toc = minute_toc(false);
+    ripper::ImageSettings settings;
+    settings.bin = dir.path() / "disc.bin";
+    settings.overwrite = true;
+    for (auto _ : state) {
+        benchmark::DoNotOptimize(ripper::rip_image(disc, info, {}, settings));
+    }
+    state.SetBytesProcessed(static_cast<std::int64_t>(state.iterations()) * kMinute * 2352);
+}
+BENCHMARK(BM_RipImageMinute)->Unit(benchmark::kMillisecond);
 
 }  // namespace

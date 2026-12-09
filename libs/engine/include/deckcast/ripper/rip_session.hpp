@@ -14,8 +14,11 @@
 #include <deckcast/media/encoder.hpp>
 #include <deckcast/ripper/accuraterip_db.hpp>
 #include <deckcast/ripper/album.hpp>
+#include <deckcast/ripper/ctdb.hpp>
 #include <deckcast/ripper/disc.hpp>
 #include <deckcast/ripper/gap_plan.hpp>
+#include <deckcast/ripper/karaoke.hpp>
+#include <deckcast/ripper/raw_reader.hpp>
 
 #include <atomic>
 #include <cstdint>
@@ -43,6 +46,7 @@ struct RipSettings {
     std::vector<int> tracks;                                ///< The track numbers to rip. Empty rips all audio tracks.
     bool write_cue{true};                                   ///< Write a CUE sheet (only for a rip of all tracks).
     bool write_log{true};                                   ///< Write the rip log.
+    bool write_cdg{true};                                   ///< Write a .cdg file for each track of a CD+G disc.
     bool overwrite{false};                                  ///< Replace files that exist.
     std::size_t encode_threads{0};                          ///< The encode threads. 0 uses the hardware threads.
     std::string date;                                       ///< The date of the log. Empty uses the time now (UTC).
@@ -56,10 +60,12 @@ struct TrackResult {
     std::uint32_t file_crc32{0};                   ///< The CRC-32 of the audio in the file.
     std::uint32_t file_crc32_skip_zero{0};         ///< The CRC-32 of the file without the zero samples.
     std::optional<cd::AccurateRipMatch> accurate;  ///< The AccurateRip result, when the database has the disc.
-    std::filesystem::path wav;                     ///< The WAV file.
-    std::filesystem::path output;                  ///< The encoded file, or the WAV file when there is no codec.
-    bool encoded{false};                           ///< True when the encode is done (or there is no codec).
-    std::string encode_error;                      ///< Why the encode failed, or empty.
+    std::optional<CtdbTrackMatch>
+        ctdb;                      ///< The CTDB result, when the database has the disc and all tracks were ripped.
+    std::filesystem::path wav;     ///< The WAV file.
+    std::filesystem::path output;  ///< The encoded file, or the WAV file when there is no codec.
+    bool encoded{false};           ///< True when the encode is done (or there is no codec).
+    std::string encode_error;      ///< Why the encode failed, or empty.
 
     /// Tells if each sector had enough equal reads.
     [[nodiscard]] bool secure() const noexcept { return rip.suspicious.empty(); }
@@ -71,8 +77,12 @@ struct RipReport {
     std::filesystem::path cue;        ///< The CUE sheet, or empty.
     std::filesystem::path log;        ///< The rip log, or empty.
     std::string log_text;             ///< The text of the rip log.
+    bool ctdb_found{false};           ///< True when the CTDB database has the disc.
+    std::optional<CdgReport> cdg;     ///< The .cdg files, when the program wrote them (see rip_cdg_files()).
+    std::string cdg_error;            ///< Why the .cdg files failed, or empty.
 
-    /// Tells if all tracks are secure, encoded and, when the database has the disc, accurate.
+    /// Tells if all tracks are secure, encoded and, when a database has the disc, accurate in it, and
+    /// the .cdg files (when there are any) have all graphics.
     [[nodiscard]] bool ok() const noexcept;
 };
 
@@ -85,6 +95,8 @@ struct RipEvents {
     std::function<void(const TrackResult& track)> on_track_ripped;
     /// The encode progress of a track, 0 to 1, and its end (done true, error empty when it succeeded).
     std::function<void(int track, double progress, bool done, const std::string& error)> on_encode;
+    /// The progress of the .cdg file of a track, 0 to 1 (see rip_cdg_files()).
+    std::function<void(int track, double progress)> on_cdg_progress;
 };
 
 /// Rips the album: for each track, a secure rip of its TOC range with the reader, the audio sent to
@@ -93,9 +105,26 @@ struct RipEvents {
 /// file. When cancel becomes true, the rip stops at the next block and fails with conflict; the
 /// files of the track that was ripping are removed. A read that fails fails the rip with its error.
 /// A track with suspicious sectors is kept, and the report and the log name the sectors.
+/// When ctdb has the disc and the rip has all audio tracks, each track is also checked against the
+/// CTDB track checksums, with the search for a different offset (see CtdbAccumulator).
 [[nodiscard]] Result<RipReport> rip_album(cd::SectorReader& reader, const DiscInfo& disc, const AlbumMetadata& album,
                                           const RipSettings& settings,
                                           const std::optional<AccurateRipData>& accuraterip,
-                                          const RipEvents& events = {}, const std::atomic<bool>* cancel = nullptr);
+                                          const RipEvents& events = {}, const std::atomic<bool>* cancel = nullptr,
+                                          const std::optional<CtdbData>& ctdb = std::nullopt);
+
+/// Writes the .cdg file of each track of a rip of a CD+G disc, next to the audio file (see
+/// rip_cdg()). It fails with invalid_argument when the disc has no CD+G format or the rip has no
+/// track. The progress gives the track number and 0 to 1.
+[[nodiscard]] Result<CdgReport> rip_cdg_files(RawSectorReader& reader, const DiscInfo& disc, const RipReport& rip,
+                                              const RipSettings& settings,
+                                              const std::function<void(int track, double progress)>& progress = {},
+                                              const std::atomic<bool>* cancel = nullptr);
+
+/// Gives the BIN file of an image rip: the folder of the name pattern (for example
+/// "{album_artist}/{album}") in the output folder, and the album title as the name. A disc with no
+/// album title gets the kind of the disc and a number from its TOC, for example "CD-i 1A2B3C4D".
+[[nodiscard]] Result<std::filesystem::path> image_path(const RipSettings& settings, const AlbumMetadata& album,
+                                                       const DiscInfo& disc);
 
 }  // namespace dc::ripper

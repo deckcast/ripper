@@ -82,11 +82,34 @@ TEST(Disc, FailedScanIsNotFatal) {
     EXPECT_EQ(info.value().pregaps, (std::vector<std::int32_t>{0, 0}));
 }
 
-/// Checks that a disc with no audio fails.
-TEST(Disc, NoAudioFails) {
+/// Checks that a disc with no audio gives a disc for an image rip, with no scan.
+TEST(Disc, NoAudioNeedsAnImage) {
     auto toc = make_toc({0}, 30000);
     toc.tracks[0].audio = false;
-    EXPECT_EQ(identify_disc(toc, {}, std::nullopt).error().code, ErrorCode::invalid_argument);
+    auto info = identify_disc(toc, {}, std::nullopt);
+    ASSERT_TRUE(info.ok());
+    EXPECT_TRUE(info.value().needs_image());
+    EXPECT_EQ(info.value().audio_track_count(), 0);
+    EXPECT_EQ(info.value().kind(), "Data CD");
+    EXPECT_FALSE(info.value().gaps_scanned);
+}
+
+/// Checks the kind of each disc.
+TEST(Disc, NamesTheKind) {
+    auto toc = make_toc({0, 15000}, 30000);
+    DiscInfo info;
+    info.toc = toc;
+    EXPECT_EQ(info.kind(), "Audio CD");
+    EXPECT_FALSE(info.needs_image());
+    info.cdg = CdgFormat{};
+    EXPECT_EQ(info.kind(), "CD+G");
+    info.toc.disc_type = cd::DiscType::cd_i;
+    EXPECT_EQ(info.kind(), "CD-i");
+    EXPECT_TRUE(info.needs_image());
+    info.cdg.reset();
+    info.toc.disc_type = cd::DiscType::cd_da_or_rom;
+    info.toc.tracks[0].audio = false;
+    EXPECT_EQ(info.kind(), "Mixed-mode CD");
 }
 
 /// An HTTP client that gives one prepared response.

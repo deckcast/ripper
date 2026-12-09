@@ -10,6 +10,7 @@
 #include <deckcast/cd/ripper.hpp>
 #include <deckcast/ripper/album.hpp>
 #include <deckcast/ripper/disc.hpp>
+#include <deckcast/ripper/raw_reader.hpp>
 
 #include <atomic>
 #include <cstdint>
@@ -17,15 +18,16 @@
 namespace dc::ripper {
 
 /// Gives the facts of the demo disc: eight tracks of about 20 seconds with pregaps of 0 to 2
-/// seconds, and an ISRC on each track.
+/// seconds, an ISRC on each track, and CD+G graphics in the sub-channel.
 [[nodiscard]] DiscInfo demo_disc_info();
 
 /// Gives the album data of the demo disc.
 [[nodiscard]] AlbumMetadata demo_album();
 
 /// Reads the demo disc: a quiet tone with a different pitch on each track. Each read takes
-/// delay_us microseconds, so that a demo rip shows the progress.
-class DemoSectorReader final : public cd::SectorReader {
+/// delay_us microseconds, so that a demo rip shows the progress. Raw reads give the same audio and
+/// the CD+G packs of the demo, interleaved as on a disc.
+class DemoSectorReader final : public cd::SectorReader, public RawSectorReader {
 public:
     /// Makes a reader with a delay for each read command.
     explicit DemoSectorReader(int delay_us = 0) : delay_us_(delay_us) {}
@@ -36,6 +38,11 @@ public:
 
     /// Tells that the demo disc gives C2 pointers (always zero).
     [[nodiscard]] bool has_c2() const noexcept override { return true; }
+
+    /// Fills the sectors with the tone, and the sub-channel with the interleaved CD+G packs (raw
+    /// reads) or the packs (rw reads).
+    [[nodiscard]] Result<void> read_raw(std::int32_t lba, std::uint32_t count, cd::SubchannelMode subchannel,
+                                        std::span<std::uint8_t> out) override;
 
 private:
     int delay_us_;
