@@ -1,0 +1,142 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 The DeckCast authors
+
+#include <gtest/gtest.h>
+
+#include <deque>
+#include <filesystem>
+#include <functional>
+#include <mutex>
+#include <system_error>
+
+#include "main_window.hpp"
+
+namespace dc::ripper::app {
+namespace {
+
+/// A queue of posted functions that the test runs on its own thread, as the event loop does.
+class PostQueue {
+public:
+    /// Gives the post function of the queue.
+    Poster poster() {
+        return [this](std::function<void()> fn) {
+            const std::lock_guard lock(mutex_);
+            queue_.push_back(std::move(fn));
+        };
+    }
+
+    /// Runs the posted functions until the queue is empty.
+    void drain() {
+        for (;;) {
+            std::function<void()> fn;
+            {
+                const std::lock_guard lock(mutex_);
+                if (queue_.empty()) {
+                    return;
+                }
+                fn = std::move(queue_.front());
+                queue_.pop_front();
+            }
+            fn();
+        }
+    }
+
+private:
+    std::mutex mutex_;
+    std::deque<std::function<void()>> queue_;
+};
+
+/// Checks the whole flow with the demo disc: the read, the album from CD-TEXT, and a rip to WAV files.
+TEST(MainWindow, ReadsAndRipsTheDemoDisc) {
+    const auto dir = std::filesystem::temp_directory_path() / "ripper_test_main_window";
+    std::error_code ec;
+    std::filesystem::remove_all(dir, ec);
+    ui::Root root(ui::Theme::make(ui::Product::ripper, ui::Mode::light));
+    PostQueue posts;
+    AppSettings settings;
+    settings.output_dir = dir;
+    settings.format = OutputFormat::wav;
+    settings.online = false;
+    MainWindow window(root, posts.poster(), make_demo_source(0), settings, {});
+    root.layout({1280, 800});
+    window.wait_for_worker();
+    posts.drain();
+    ASSERT_EQ(window.state(), MainWindow::State::ready);
+    EXPECT_EQ(window.album().title, "Rip. Tag. Mix. Sing. Cast.");
+    EXPECT_EQ(window.album().tracks.size(), 8U);
+
+    window.start_rip();
+    EXPECT_EQ(window.state(), MainWindow::State::ripping);
+    window.wait_for_worker();
+    posts.drain();
+    EXPECT_EQ(window.state(), MainWindow::State::ready);
+    ASSERT_TRUE(window.last_report().has_value());
+    EXPECT_TRUE(window.last_report()->ok());
+    ASSERT_EQ(window.last_report()->tracks.size(), 8U);
+    for (const auto& t : window.last_report()->tracks) {
+        EXPECT_TRUE(std::filesystem::exists(t.output)) << t.output;
+    }
+    EXPECT_TRUE(std::filesystem::exists(window.last_report()->cue));
+    std::filesystem::remove_all(dir, ec);
+}
+
+/// Checks that a rip adds the tracks to the library, and that a second read of the disc tells about the rip.
+TEST(MainWindow, AddsTheRipToTheLibrary) {
+    const auto dir = std::filesystem::temp_directory_path() / "ripper_test_main_window_library";
+    std::error_code ec;
+    std::filesystem::remove_all(dir, ec);
+    ui::Root root(ui::Theme::make(ui::Product::ripper, ui::Mode::light));
+    PostQueue posts;
+    AppSettings settings;
+    settings.output_dir = dir;
+    settings.format = OutputFormat::flac;
+    settings.online = false;
+    MainWindow window(root, posts.poster(), make_demo_source(0), settings, {}, memory_catalog);
+    root.layout({1280, 800});
+    window.wait_for_worker();
+    posts.drain();
+    ASSERT_EQ(window.state(), MainWindow::State::ready);
+    EXPECT_TRUE(window.earlier_rips().empty());
+
+    window.start_rip();
+    window.wait_for_worker();
+    posts.drain();
+    ASSERT_TRUE(window.last_report().has_value());
+    ASSERT_TRUE(window.last_library().has_value());
+    EXPECT_TRUE(window.last_library()->ok) << window.last_library()->text;
+    EXPECT_EQ(window.last_library()->text, "Library: 8 new and 0 updated tracks in SQLite.");
+
+    window.read_disc();
+    window.wait_for_worker();
+    posts.drain();
+    EXPECT_EQ(window.earlier_rips().rfind("Last rip: ", 0), 0U) << window.earlier_rips();
+    EXPECT_NE(window.earlier_rips().find("8 tracks, no problems."), std::string::npos) << window.earlier_rips();
+    std::filesystem::remove_all(dir, ec);
+}
+
+/// Checks that the window does not touch a library when it has none or the user turns it off.
+TEST(MainWindow, SkipsTheLibraryWhenOff) {
+    const auto dir = std::filesystem::temp_directory_path() / "ripper_test_main_window_no_library";
+    std::error_code ec;
+    std::filesystem::remove_all(dir, ec);
+    ui::Root root(ui::Theme::make(ui::Product::ripper, ui::Mode::light));
+    PostQueue posts;
+    AppSettings settings;
+    settings.output_dir = dir;
+    settings.format = OutputFormat::wav;
+    settings.online = false;
+    settings.add_to_library = false;
+    MainWindow window(root, posts.poster(), make_demo_source(0), settings, {}, memory_catalog);
+    root.layout({1280, 800});
+    window.wait_for_worker();
+    posts.drain();
+    window.start_rip();
+    window.wait_for_worker();
+    posts.drain();
+    ASSERT_TRUE(window.last_report().has_value());
+    EXPECT_FALSE(window.last_library().has_value());
+    std::filesystem::remove_all(dir, ec);
+}
+
+}  // namespace
+}  // namespace dc::ripper::app

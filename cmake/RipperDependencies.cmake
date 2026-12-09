@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Finds the test and benchmark libraries of Ripper. Core finds all other libraries.
+# Core skips GoogleTest and Google Benchmark when its own tests are off, so Ripper finds them here.
+# With vcpkg they come from vcpkg.json. With DC_FETCH_DEPS=ON, FetchContent downloads them.
+include(FetchContent)
+
+if(RIPPER_BUILD_TESTS AND NOT TARGET GTest::gtest_main)
+  find_package(GTest 1.14 CONFIG QUIET)
+  if(NOT GTest_FOUND)
+    if(NOT DC_FETCH_DEPS)
+      message(FATAL_ERROR "GoogleTest not found. Use a vcpkg preset, or set DC_FETCH_DEPS=ON.")
+    endif()
+    set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
+    set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
+    FetchContent_Declare(googletest
+      URL https://github.com/google/googletest/releases/download/v1.15.2/googletest-1.15.2.tar.gz
+      URL_HASH SHA256=7b42b4d6ed48810c5362c265a17faebe90dc2373c885e5216439d37927f02926)
+    FetchContent_MakeAvailable(googletest)
+    if(NOT TARGET GTest::gtest_main)
+      add_library(GTest::gtest_main ALIAS gtest_main)
+    endif()
+  endif()
+endif()
+
+if(RIPPER_BUILD_BENCHMARKS AND NOT TARGET benchmark::benchmark_main)
+  find_package(benchmark 1.8 CONFIG QUIET)
+  if(NOT benchmark_FOUND)
+    if(NOT DC_FETCH_DEPS)
+      message(FATAL_ERROR "Google Benchmark not found. Use a vcpkg preset, or set DC_FETCH_DEPS=ON.")
+    endif()
+    set(BENCHMARK_ENABLE_TESTING OFF CACHE BOOL "" FORCE)
+    set(BENCHMARK_ENABLE_INSTALL OFF CACHE BOOL "" FORCE)
+    set(BENCHMARK_ENABLE_WERROR OFF CACHE BOOL "" FORCE)
+    FetchContent_Declare(benchmark
+      GIT_REPOSITORY https://github.com/google/benchmark.git
+      GIT_TAG 192ef10025eb2c4cdd392bc502f0c852196baa48 # v1.9.5
+      GIT_SHALLOW FALSE)
+    FetchContent_MakeAvailable(benchmark)
+  endif()
+endif()

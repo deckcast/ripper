@@ -1,0 +1,118 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 The DeckCast authors
+
+// Benchmarks of the rip engine: the WAV writer, the gap plan, the rip of an album from an emulated
+// disc (the rip itself, the routing into the files and the CRCs), and the rip with the FLAC encode.
+// The track table formats the time of each row on each repaint, so the formatting is measured too.
+
+#include <benchmark/benchmark.h>
+
+#include <cstdint>
+#include <filesystem>
+#include <system_error>
+#include <vector>
+
+#include "deckcast/ripper/gap_plan.hpp"
+#include "deckcast/ripper/rip_session.hpp"
+#include "deckcast/ripper/time_format.hpp"
+#include "deckcast/ripper/wav_writer.hpp"
+#include "emulated_disc.hpp"
+
+namespace {
+
+namespace ripper = dc::ripper;
+
+/// A temporary folder that is removed at the end.
+class BenchDir {
+public:
+    /// Makes an empty folder with a name.
+    explicit BenchDir(const char* name) : path_(std::filesystem::temp_directory_path() / name) {
+        std::error_code ec;
+        std::filesystem::remove_all(path_, ec);
+        std::filesystem::create_directories(path_, ec);
+    }
+    /// Removes the folder.
+    ~BenchDir() {
+        std::error_code ec;
+        std::filesystem::remove_all(path_, ec);
+    }
+    BenchDir(const BenchDir&) = delete;
+    BenchDir& operator=(const BenchDir&) = delete;
+    /// Gives the folder.
+    [[nodiscard]] const std::filesystem::path& path() const noexcept { return path_; }
+
+private:
+    std::filesystem::path path_;
+};
+
+/// Formats the times of a full 99-track table.
+void BM_FormatSectorTime99Tracks(benchmark::State& state) {
+    for (auto _ : state) {
+        for (std::int64_t track = 0; track < 99; ++track) {
+            benchmark::DoNotOptimize(ripper::format_sector_time(track * 3'333 + 17));
+        }
+    }
+    state.SetItemsProcessed(state.iterations() * 99);
+}
+BENCHMARK(BM_FormatSectorTime99Tracks);
+
+/// Plans the files of a 99-track disc.
+void BM_PlanTrackFiles99Tracks(benchmark::State& state) {
+    dc::cd::Toc toc;
+    std::vector<std::int32_t> pregaps;
+    for (int i = 0; i < 99; ++i) {
+        dc::cd::TocTrack t;
+        t.number = i + 1;
+        t.lba = i * 3000;
+        toc.tracks.push_back(t);
+        pregaps.push_back(i == 0 ? 0 : 150);
+    }
+    toc.leadout = 99 * 3000;
+    for (auto _ : state) {
+        benchmark::DoNotOptimize(ripper::plan_track_files(toc, pregaps, ripper::GapMode::append_to_next));
+    }
+}
+BENCHMARK(BM_PlanTrackFiles99Tracks);
+
+/// Writes 10 s of CD audio to a WAV file, in blocks of 16 sectors as the rip gives them.
+void BM_WavWriter10Seconds(benchmark::State& state) {
+    BenchDir dir("ripper_bench_wav");
+    const std::vector<std::uint8_t> block(16 * 2352, 0x5A);
+    const int blocks = 10 * 75 / 16;
+    for (auto _ : state) {
+        auto writer = ripper::WavWriter::create(dir.path() / "bench.wav");
+        for (int i = 0; i < blocks; ++i) {
+            benchmark::DoNotOptimize(writer.value().write(block).ok());
+        }
+        benchmark::DoNotOptimize(writer.value().finish().ok());
+    }
+    state.SetBytesProcessed(state.iterations() * blocks * static_cast<std::int64_t>(block.size()));
+}
+BENCHMARK(BM_WavWriter10Seconds)->Unit(benchmark::kMillisecond);
+
+/// Rips an album of 10 s (three tracks) from an emulated disc. Argument 0 keeps WAV files, 1 encodes FLAC.
+void BM_RipAlbum10Seconds(benchmark::State& state) {
+    BenchDir dir("ripper_bench_rip");
+    dc::cd::test::EmulatedDisc disc({0, 250, 500}, 750);
+    auto info = ripper::identify_disc(disc.toc, {}, std::nullopt).value();
+    info.pregaps = {0, 75, 75};
+    const auto album = ripper::empty_album(1, 3);
+    ripper::RipSettings settings;
+    settings.output_dir = dir.path();
+    settings.overwrite = true;
+    settings.write_cue = false;
+    settings.write_log = false;
+    settings.date = "bench";
+    if (state.range(0) == 0) {
+        settings.codec = std::nullopt;
+    }
+    for (auto _ : state) {
+        dc::cd::test::EmulatedReader reader(disc, true);
+        auto report = ripper::rip_album(reader, info, album, settings, std::nullopt);
+        benchmark::DoNotOptimize(report.ok());
+    }
+    state.SetBytesProcessed(state.iterations() * 750 * 2352);
+}
+BENCHMARK(BM_RipAlbum10Seconds)->Arg(0)->Arg(1)->Unit(benchmark::kMillisecond);
+
+}  // namespace

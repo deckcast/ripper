@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# ripper_engine: the rip engine of Ripper. It has no UI, so the window program and the
+# command-line program use the same code.
+
+ripper_add_library(engine
+  SOURCES
+    src/accuraterip_db.cpp
+    src/album.cpp
+    src/cue_sheet.cpp
+    src/demo_disc.cpp
+    src/disc.cpp
+    src/gap_plan.cpp
+    src/rip_session.cpp
+    src/time_format.cpp
+    src/version.cpp
+    src/wav_writer.cpp
+  DEPS
+    deckcast::base
+    deckcast::cd
+    deckcast::formats
+    deckcast::media
+    deckcast::net
+  TESTS
+    tests/album_test.cpp
+    tests/cue_sheet_test.cpp
+    tests/disc_test.cpp
+    tests/gap_plan_test.cpp
+    tests/rip_session_test.cpp
+    tests/time_format_test.cpp
+    tests/wav_writer_test.cpp
+  TEST_DEPS
+    ripper_test_support
+  BENCHMARKS
+    bench/engine_bench.cpp
+  BENCH_DEPS
+    ripper_test_support)
+
+target_compile_definitions(ripper_engine PRIVATE RIPPER_VERSION="${PROJECT_VERSION}")

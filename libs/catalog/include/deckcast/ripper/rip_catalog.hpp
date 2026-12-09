@@ -1,0 +1,152 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 The DeckCast authors
+
+#pragma once
+
+/// @file
+/// The rip catalog: Ripper's part of the shared DeckCast database. After a rip, the catalog adds the
+/// files to the music library and records the rip (the disc, the drive, the CRCs and the AccurateRip
+/// result of each track) in the tables of the module "ripper". All changes go into the change log with
+/// the origin "ripper", so Floor, Air, Label and Vox see the new tracks.
+///
+/// A RipCatalog is for one thread at a time, as its connection is. Do not use it on the UI thread:
+/// a server database can be slow.
+
+#include <deckcast/base/result.hpp>
+#include <deckcast/db/changes.hpp>
+#include <deckcast/db/connection.hpp>
+#include <deckcast/db/migrate.hpp>
+#include <deckcast/library/library.hpp>
+#include <deckcast/ripper/album.hpp>
+#include <deckcast/ripper/disc.hpp>
+#include <deckcast/ripper/rip_session.hpp>
+
+#include <cstdint>
+#include <filesystem>
+#include <memory>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace dc::ripper {
+
+/// The origin of the changes of Ripper in the change log.
+inline constexpr std::string_view kCatalogOrigin = "ripper";
+
+/// The schema module of the Ripper tables in the shared database.
+inline constexpr std::string_view kCatalogModule = "ripper";
+
+/// The schema version of the Ripper tables that this code writes.
+inline constexpr int kCatalogSchemaVersion = 1;
+
+/// The ID of a rip in the catalog. IDs start at 1.
+using RipId = std::int64_t;
+
+/// One track of a recorded rip.
+struct RipTrackRecord {
+    int number{0};                             ///< The track number on the disc.
+    std::optional<library::TrackId> track_id;  ///< The track in the library, or nothing when it was not added.
+    std::filesystem::path file;                ///< The output file.
+    std::uint32_t copy_crc{0};                 ///< The CRC-32 of the TOC range of the track.
+    std::uint32_t file_crc{0};                 ///< The CRC-32 of the audio in the file.
+    std::uint32_t accuraterip_v1{0};           ///< The AccurateRip v1 checksum.
+    std::uint32_t accuraterip_v2{0};           ///< The AccurateRip v2 checksum.
+    std::optional<int> accurate_confidence;    ///< The confidence of the match, or nothing when not checked.
+    std::optional<int> accuraterip_total;      ///< The total confidence of all entries, or nothing.
+    int suspicious_sectors{0};                 ///< The sectors where no reads agreed.
+    std::int64_t extra_reads{0};               ///< The reads after the first reads of each sector.
+    double peak{0.0};                          ///< The largest sample magnitude, 0 to 1.
+    std::string encode_error;                  ///< Why the encode failed, or empty.
+
+    /// Compares all the fields.
+    friend bool operator==(const RipTrackRecord&, const RipTrackRecord&) = default;
+};
+
+/// One recorded rip of a disc.
+struct RipRecord {
+    RipId id{0};                         ///< The ID. 0 until the catalog stores the rip.
+    std::int64_t ripped_at_ms{0};        ///< When the rip ended, in milliseconds since 1970 (UTC).
+    std::string musicbrainz_disc_id;     ///< The MusicBrainz disc ID.
+    std::string accuraterip_disc;        ///< The AccurateRip disc identity, as its database file name.
+    std::string release_id;              ///< The MusicBrainz release ID, or empty.
+    std::string artist;                  ///< The album artist.
+    std::string album;                   ///< The album title.
+    std::string drive;                   ///< The vendor, product and firmware revision of the drive.
+    int read_offset{0};                  ///< The read offset in samples.
+    std::string gap_mode;                ///< The gap mode, as to_string(GapMode) gives it.
+    std::filesystem::path cue_sheet;     ///< The CUE sheet, or empty.
+    std::filesystem::path log;           ///< The rip log, or empty.
+    bool ok{false};                      ///< True when all tracks were secure, encoded and (when checked) accurate.
+    std::vector<RipTrackRecord> tracks;  ///< The tracks, in order.
+
+    /// Compares all the fields.
+    friend bool operator==(const RipRecord&, const RipRecord&) = default;
+};
+
+/// Makes the record of a rip from its inputs and its report. The library track IDs stay empty.
+[[nodiscard]] RipRecord make_rip_record(const DiscInfo& disc, const AlbumMetadata& album, const RipSettings& settings,
+                                        const RipReport& report, std::int64_t ripped_at_ms);
+
+/// Gives the schema steps of the Ripper tables for a back end.
+[[nodiscard]] std::span<const db::Migration> catalog_schema(db::Backend backend) noexcept;
+
+/// The result of RipCatalog::add_rip().
+struct AddedRip {
+    RipId id{0};                     ///< The ID of the new rip.
+    int added{0};                    ///< The files that are new in the library.
+    int updated{0};                  ///< The files that were in the library already, read again.
+    std::vector<std::string> notes;  ///< The files that the library could not read, with the reason.
+};
+
+/// Ripper's part of the shared database.
+class RipCatalog {
+public:
+    /// Opens the shared database of the user: the profile that db::find_profile() finds, or the
+    /// default SQLite file. Makes or updates the library tables and the Ripper tables.
+    [[nodiscard]] static Result<std::unique_ptr<RipCatalog>> open_shared();
+
+    /// Uses a connection that is already open. Makes or updates the library tables and the Ripper tables.
+    [[nodiscard]] static Result<std::unique_ptr<RipCatalog>> open(std::unique_ptr<db::Connection> connection);
+
+    /// Closes the database.
+    ~RipCatalog();
+
+    RipCatalog(const RipCatalog&) = delete;
+    RipCatalog& operator=(const RipCatalog&) = delete;
+
+    /// Gives the music library of the database.
+    [[nodiscard]] library::Library& library() noexcept { return *library_; }
+
+    /// Gives the name of the database for people, for example "deckcast.sqlite" or "Studio A".
+    [[nodiscard]] const std::string& name() const noexcept { return name_; }
+
+    /// Adds the output files of the rip to the library and records the rip, in one transaction.
+    /// A file that the library cannot read gets no track ID and a note; the rip is still recorded.
+    /// Files that do not exist (for example after a failed encode) are skipped with a note.
+    [[nodiscard]] Result<AddedRip> add_rip(const RipRecord& rip);
+
+    /// Gives the rips of a disc, newest first, found by the MusicBrainz disc ID or, when that is
+    /// empty, by the AccurateRip disc identity.
+    [[nodiscard]] Result<std::vector<RipRecord>> rips_of_disc(const DiscInfo& disc);
+
+    /// Gives a rip with its tracks, or nothing when the ID is not in the catalog.
+    [[nodiscard]] Result<std::optional<RipRecord>> find_rip(RipId id);
+
+    /// Gives the number of rips.
+    [[nodiscard]] Result<std::int64_t> rip_count();
+
+private:
+    /// Keeps the library and the change log.
+    RipCatalog(std::unique_ptr<library::Library> library, db::ChangeLog changes, std::string name) noexcept;
+
+    /// Gives the rips that a WHERE clause with one parameter selects, newest first, with their tracks.
+    [[nodiscard]] Result<std::vector<RipRecord>> select_rips(std::string_view where, const db::Value& value);
+
+    std::unique_ptr<library::Library> library_;
+    db::ChangeLog changes_;
+    std::string name_;
+};
+
+}  // namespace dc::ripper

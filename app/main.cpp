@@ -1,0 +1,138 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 The DeckCast authors
+
+// deckcast-ripper: the window program of DeckCast Ripper.
+//
+// Options:
+//   --demo              Use the demo disc in place of the CD drives.
+//   --screenshot FILE   Draw the window with the demo disc during a rip into a PNG file, and stop.
+//   --dark              Use the dark theme.
+//   --version           Write the version and stop.
+
+#include <cstdio>
+#include <cstring>
+#include <deque>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <utility>
+
+#include <deckcast/ripper/version.hpp>
+#include <deckcast/ui/image.hpp>
+#include <deckcast/ui/surface.hpp>
+#include <deckcast/ui/ui.hpp>
+#include <deckcast/ui/window.hpp>
+
+#include "app_settings.hpp"
+#include "disc_source.hpp"
+#include "main_window.hpp"
+
+namespace {
+
+namespace ui = dc::ui;
+namespace app = dc::ripper::app;
+
+/// The command-line options.
+struct Args {
+    bool demo{false};
+    bool dark{false};
+    bool version{false};
+    std::string screenshot;
+};
+
+/// Reads the options. Unknown options are ignored, so that system options do not stop the program.
+Args parse_args(int argc, char** argv) {
+    Args a;
+    for (int i = 1; i < argc; ++i) {
+        if (std::strcmp(argv[i], "--demo") == 0) {
+            a.demo = true;
+        } else if (std::strcmp(argv[i], "--dark") == 0) {
+            a.dark = true;
+        } else if (std::strcmp(argv[i], "--version") == 0) {
+            a.version = true;
+        } else if (std::strcmp(argv[i], "--screenshot") == 0 && i + 1 < argc) {
+            a.screenshot = argv[++i];
+        }
+    }
+    return a;
+}
+
+/// Draws the window with the demo disc, without a window system, into a PNG file.
+int screenshot(const Args& a) {
+    ui::Root root(ui::Theme::make(ui::Product::ripper, a.dark ? ui::Mode::dark : ui::Mode::light));
+    std::mutex mutex;
+    std::deque<std::function<void()>> posted;
+    auto post = [&](std::function<void()> fn) {
+        const std::lock_guard lock(mutex);
+        posted.push_back(std::move(fn));
+    };
+    auto drain = [&] {
+        for (;;) {
+            std::function<void()> fn;
+            {
+                const std::lock_guard lock(mutex);
+                if (posted.empty()) {
+                    return;
+                }
+                fn = std::move(posted.front());
+                posted.pop_front();
+            }
+            fn();
+        }
+    };
+    app::AppSettings settings;
+    settings.output_dir = "~/Music";
+    app::MainWindow window(root, post, app::make_demo_source(0), settings, {}, app::memory_catalog);
+    window.wait_for_worker();
+    drain();
+    window.show_sample_progress();
+    const ui::Size size{1280, 800};
+    root.layout(size);
+    root.tick(0.0);
+    root.layout(size);
+    ui::SoftwareSurface surface(size, 2.0f);
+    root.paint(surface.begin());
+    surface.end();
+    if (auto ok = ui::write_png(surface.to_image(), a.screenshot); !ok.ok()) {
+        std::fprintf(stderr, "deckcast-ripper: %s\n", ok.error().message.c_str());
+        return 1;
+    }
+    return 0;
+}
+
+}  // namespace
+
+/// Writes the version, draws a screenshot, or opens the main window and runs the event loop.
+int main(int argc, char** argv) {
+    const Args a = parse_args(argc, argv);
+    if (a.version) {
+        std::printf("%s\n", std::string(dc::ripper::program_name()).c_str());
+        return 0;
+    }
+    if (!a.screenshot.empty()) {
+        return screenshot(a);
+    }
+
+    auto created = ui::App::create();
+    if (!created.ok()) {
+        std::fprintf(stderr, "deckcast-ripper: %s\n", created.error().message.c_str());
+        return 1;
+    }
+    auto application = std::move(created).value();
+    auto opened =
+        application->open_window({std::string(dc::ripper::program_name()), {1280, 800}, {900, 560}},
+                                 ui::Theme::make(ui::Product::ripper, a.dark ? ui::Mode::dark : ui::Mode::light));
+    if (!opened.ok()) {
+        std::fprintf(stderr, "deckcast-ripper: %s\n", opened.error().message.c_str());
+        return 1;
+    }
+    ui::Window& window = *opened.value();
+    const auto file = app::settings_file();
+    auto source = a.demo ? app::make_demo_source(150) : app::make_drive_source();
+    app::MainWindow main_window(
+        window.root(), [&application](std::function<void()> fn) { application->post(std::move(fn)); },
+        std::move(source), app::load_settings(file), file,
+        a.demo ? app::CatalogOpener(app::memory_catalog) : app::CatalogOpener(dc::ripper::RipCatalog::open_shared));
+    return application->run();
+}

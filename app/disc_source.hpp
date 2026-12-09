@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 The DeckCast authors
+
+#pragma once
+
+/// @file
+/// Where the window program gets its discs: the CD drives of the system, or the demo disc.
+/// The functions that read a disc run on a worker thread.
+
+#include <deckcast/base/result.hpp>
+#include <deckcast/net/metadata.hpp>
+#include <deckcast/ripper/accuraterip_db.hpp>
+#include <deckcast/ripper/disc.hpp>
+#include <deckcast/ripper/rip_session.hpp>
+
+#include <atomic>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace dc::ripper::app {
+
+/// The facts of a disc and its data from the internet.
+struct LoadedDisc {
+    DiscInfo disc;                               ///< The disc facts.
+    std::vector<net::ReleaseInfo> releases;      ///< The MusicBrainz releases, best match first.
+    std::optional<AccurateRipData> accuraterip;  ///< The AccurateRip data, when the download worked.
+    bool c2{false};                              ///< True when the drive gives C2 error pointers.
+    std::vector<std::string> notes;              ///< Problems that did not stop the read, for the status bar.
+};
+
+/// Gives drives, reads discs and rips them.
+class DiscSource {
+public:
+    /// Frees the source.
+    virtual ~DiscSource() = default;
+
+    /// Gives the device names of the drives.
+    [[nodiscard]] virtual std::vector<std::string> drives() = 0;
+
+    /// Reads the disc in a drive, and with online, its MusicBrainz releases and AccurateRip data.
+    [[nodiscard]] virtual Result<LoadedDisc> load(const std::string& drive, bool online) = 0;
+
+    /// Rips the disc in a drive with the rip engine. See rip_album().
+    [[nodiscard]] virtual Result<RipReport> rip(const std::string& drive, const LoadedDisc& disc,
+                                                const AlbumMetadata& album, const RipSettings& settings,
+                                                const RipEvents& events, const std::atomic<bool>* cancel) = 0;
+
+    /// Opens the tray of a drive.
+    [[nodiscard]] virtual Result<void> eject(const std::string& drive) = 0;
+};
+
+/// Makes the source of the CD drives of the system.
+[[nodiscard]] std::unique_ptr<DiscSource> make_drive_source();
+
+/// Makes the source of the demo disc. Each read of the demo rip waits delay_us microseconds.
+[[nodiscard]] std::unique_ptr<DiscSource> make_demo_source(int delay_us);
+
+}  // namespace dc::ripper::app
