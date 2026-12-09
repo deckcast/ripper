@@ -1,6 +1,8 @@
 # The shared library
 
-After a rip, Ripper adds the files to the music library of the shared DeckCast database, and records the rip. Floor, Air, Label and Vox use the same database, so they show the new tracks.
+The database is optional. Without a database, Ripper writes the files only and does not use `dc_db`.
+
+When a database is connected, Ripper adds the files after a rip to the music library of the shared DeckCast database, and records the rip. Floor, Air, Label and Vox use the same database, so they show the new tracks.
 
 ## What Ripper writes
 
@@ -17,9 +19,26 @@ A track that has no file (for example after a failed encode) gets no library tra
 
 The Ripper tables are the schema module `ripper` (version 1). There is a schema for each back end of core: SQLite, MySQL and MariaDB, PostgreSQL, SQL Server and Firebird. The tests of Ripper use SQLite. The rip tracks refer to the library tracks by ID, without a foreign key, because the library is a different schema module.
 
-## Which database
+## Connect to a database
 
-Ripper uses the profile that core finds. See `external/core/docs/modules/db.md`, section "Shared database". In short, the first of these that exists:
+Ripper does not connect to a database by itself. When the window opens, it shows the dialog **Connect to a database?**:
+
+![The database dialog](images/database-dialog-light.png)
+
+| Button | Effect |
+| --- | --- |
+| **Shared DeckCast library** | Connects to the shared database of the user (see the next section). The button is disabled when core finds no correct profile |
+| **Choose database file...** | Opens the file dialog for a SQLite file (`*.sqlite`, `*.db`) that exists, and connects to it |
+| **No database** | Closes the dialog. Ripper works with the files only |
+| **Disconnect** | Shown only when a database is connected. Closes the database |
+
+The **Database...** button in the header shows the same dialog again, so you can change to a different database or disconnect. The button is disabled during a rip. A connect runs on its own thread. When it fails, a notice tells why, and the old database stays connected. The right side of the status bar shows `Database: <name>` or `No database`.
+
+Label uses the same dialog, with the same texts.
+
+## The shared database
+
+The shared DeckCast library uses the profile that core finds. See `external/core/docs/modules/db.md`, section "Shared database". In short, the first of these that exists:
 
 1. The connection string in the environment variable `DECKCAST_DATABASE`.
 2. The profile file in the environment variable `DECKCAST_DATABASE_PROFILE`.
@@ -31,8 +50,8 @@ Ripper uses the profile that core finds. See `external/core/docs/modules/db.md`,
 
 | Program | Behaviour |
 | --- | --- |
-| Window | The **Add to library** box in the rip row turns the step on or off (default on). The result notice tells how many tracks are new or updated. When you read a disc that was ripped before, a notice tells the date and the result of the last rip. The `--demo` mode uses a database in memory, so it does not change your library |
-| Command line | The step is on by default. `--no-library` turns it off. A failure of the step gives the exit status 2 |
+| Window | When a database is connected, the **Add to library** box in the rip row turns the step on or off (default on). Without a database, the box is disabled. The result notice tells how many tracks are new or updated. When you read a disc that was ripped before, a notice tells the date and the result of the last rip. In the `--demo` mode, **Shared DeckCast library** connects to a database in memory, so the demo does not change your library |
+| Command line | No database by default. `--library` uses the shared DeckCast library, and `--database FILE` uses a SQLite file that exists. A failure of the step gives the exit status 2 |
 
 ## Code
 

@@ -25,7 +25,8 @@ Run `deckcast-ripper-cli help` for the full list. The most important options are
 | `--offset N` | The read offset correction of the drive, in samples. Find the value of your drive in the AccurateRip drive offset list |
 | `--tracks LIST` | The tracks to rip, for example `1,3-5` |
 | `--release N` | The MusicBrainz release to use, as `info` numbers them |
-| `--no-library` | Do not add the files to the shared DeckCast library. See [library.md](library.md) |
+| `--library` | Add the files to the shared DeckCast library and record the rip. Without this option or `--database`, the program uses no database. See [library.md](library.md) |
+| `--database FILE` | Add the files to the library in a SQLite database file that exists, and record the rip |
 
 Ctrl+C stops the rip at the next block. The files of the track that was ripping are removed.
 

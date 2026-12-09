@@ -28,6 +28,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace dc::ripper {
@@ -121,6 +122,9 @@ public:
 
     /// Gives the name of the database for people, for example "deckcast.sqlite" or "Studio A".
     [[nodiscard]] const std::string& name() const noexcept { return name_; }
+
+    /// Changes the name for people, for example to the file name of a database file.
+    void set_name(std::string name) { name_ = std::move(name); }
 
     /// Adds the output files of the rip to the library and records the rip, in one transaction.
     /// A file that the library cannot read gets no track ID and a note; the rip is still recorded.

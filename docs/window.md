@@ -6,11 +6,12 @@
 
 ## Use
 
-1. Put an audio CD in the drive. The program reads the disc when it starts. Click **Read disc** after you change the disc.
-2. The program gets the album data from MusicBrainz. When MusicBrainz has more than one release, select the correct release in the list on the right of the album fields. The last item of the list uses the CD-TEXT of the disc.
-3. Change the album artist, the album title, the year and the genre if necessary. Select a track in the table to change its title and its artist.
-4. Select the format, the gap mode, the read offset of the drive and the output folder. Keep **Add to library** on to add the files to the shared DeckCast library. See [library.md](library.md).
-5. Click **Start ripping**. The Status column shows the progress of each track. **Cancel** stops the rip.
+1. When the window opens, choose a database in the dialog **Connect to a database?**, or click **No database** to work with the files only. **Database...** shows the dialog again. See [library.md](library.md#connect-to-a-database).
+2. Put an audio CD in the drive. The program reads the disc when it starts. Click **Read disc** after you change the disc.
+3. The program gets the album data from MusicBrainz. When MusicBrainz has more than one release, select the correct release in the list on the right of the album fields. The last item of the list uses the CD-TEXT of the disc.
+4. Change the album artist, the album title, the year and the genre if necessary. Select a track in the table to change its title and its artist.
+5. Select the format, the gap mode, the read offset of the drive and the output folder. When a database is connected, keep **Add to library** on to add the files to its library. See [library.md](library.md).
+6. Click **Start ripping**. The Status column shows the progress of each track. **Cancel** stops the rip.
 
 ## Status of a track
 
@@ -35,7 +36,8 @@ The program keeps the output folder, the format, the gap mode, the read offset a
 
 | Option | Effect |
 | --- | --- |
-| `--demo` | Uses a demo disc in place of the CD drives, and a library in memory. You can try the program without a drive, and your library does not change |
+| `--demo` | Uses a demo disc in place of the CD drives, and a library in memory for **Shared DeckCast library**. You can try the program without a drive, and your library does not change |
+| `--database-dialog` | With `--screenshot`: draws the database dialog in place of the rip |
 | `--dark` | Uses the dark theme |
 | `--screenshot FILE` | Draws the window with the demo disc during a rip into a PNG file, and stops. It needs no window system |
 | `--version` | Writes the version and stops |

@@ -96,6 +96,11 @@ TEST(MainWindow, AddsTheRipToTheLibrary) {
     window.wait_for_worker();
     posts.drain();
     ASSERT_EQ(window.state(), MainWindow::State::ready);
+    EXPECT_TRUE(window.database_name().empty());
+    window.connect_database(memory_catalog);
+    window.wait_for_database();
+    posts.drain();
+    EXPECT_EQ(window.database_name(), "SQLite");
     EXPECT_TRUE(window.earlier_rips().empty());
 
     window.start_rip();
@@ -130,11 +135,80 @@ TEST(MainWindow, SkipsTheLibraryWhenOff) {
     root.layout({1280, 800});
     window.wait_for_worker();
     posts.drain();
+    window.connect_database(memory_catalog);
+    window.wait_for_database();
+    posts.drain();
     window.start_rip();
     window.wait_for_worker();
     posts.drain();
     ASSERT_TRUE(window.last_report().has_value());
     EXPECT_FALSE(window.last_library().has_value());
+    std::filesystem::remove_all(dir, ec);
+}
+
+/// Checks that the window starts with no database, rips to files only, and says so in the status bar.
+TEST(MainWindow, WorksWithoutADatabase) {
+    const auto dir = std::filesystem::temp_directory_path() / "ripper_test_main_window_files_only";
+    std::error_code ec;
+    std::filesystem::remove_all(dir, ec);
+    ui::Root root(ui::Theme::make(ui::Product::ripper, ui::Mode::light));
+    PostQueue posts;
+    AppSettings settings;
+    settings.output_dir = dir;
+    settings.format = OutputFormat::wav;
+    settings.online = false;
+    MainWindow window(root, posts.poster(), make_demo_source(0), settings, {});
+    root.layout({1280, 800});
+    window.wait_for_worker();
+    posts.drain();
+    EXPECT_TRUE(window.database_name().empty());
+    EXPECT_NE(window.status_right().find("No database"), std::string::npos) << window.status_right();
+    window.start_rip();
+    window.wait_for_worker();
+    posts.drain();
+    ASSERT_TRUE(window.last_report().has_value());
+    EXPECT_TRUE(window.last_report()->ok());
+    EXPECT_FALSE(window.last_library().has_value());
+    std::filesystem::remove_all(dir, ec);
+}
+
+/// Checks a connect to a database file, a failed connect that keeps the old database, and a disconnect.
+TEST(MainWindow, ConnectsAndDisconnects) {
+    const auto dir = std::filesystem::temp_directory_path() / "ripper_test_main_window_connect";
+    std::error_code ec;
+    std::filesystem::remove_all(dir, ec);
+    std::filesystem::create_directories(dir, ec);
+    const auto file = dir / "studio.sqlite";
+    {
+        db::Config config;
+        config.file = file;
+        ASSERT_TRUE(RipCatalog::open(db::Connection::open(config).value()).ok());
+    }
+    ui::Root root(ui::Theme::make(ui::Product::ripper, ui::Mode::light));
+    PostQueue posts;
+    AppSettings settings;
+    settings.output_dir = dir;
+    settings.online = false;
+    MainWindow window(root, posts.poster(), make_demo_source(0), settings, {});
+    root.layout({1280, 800});
+    window.wait_for_worker();
+    posts.drain();
+
+    window.connect_database([file] { return file_catalog(file); });
+    window.wait_for_database();
+    posts.drain();
+    EXPECT_EQ(window.database_name(), "studio.sqlite");
+    EXPECT_NE(window.status_right().find("Database: studio.sqlite"), std::string::npos) << window.status_right();
+
+    window.connect_database([dir] { return file_catalog(dir / "missing.sqlite"); });
+    window.wait_for_database();
+    posts.drain();
+    EXPECT_EQ(window.database_name(), "studio.sqlite");
+
+    window.show_database_dialog();
+    window.disconnect_database();
+    EXPECT_TRUE(window.database_name().empty());
+    EXPECT_NE(window.status_right().find("No database"), std::string::npos) << window.status_right();
     std::filesystem::remove_all(dir, ec);
 }
 
