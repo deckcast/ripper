@@ -7,6 +7,8 @@
 #include <deckcast/base/settings.hpp>
 
 #include <cstdlib>
+#include <cstring>
+#include <string>
 #include <system_error>
 
 namespace dc::ripper::app {
@@ -15,8 +17,21 @@ namespace {
 
 /// Gives an environment variable as a path, or an empty path.
 std::filesystem::path env_path(const char* name) {
+#ifdef _WIN32
+    // The wide form keeps names that are not in the code page of the system.
+    const std::wstring wide_name(name, name + std::strlen(name));
+    wchar_t* buffer = nullptr;
+    std::size_t size = 0;
+    if (_wdupenv_s(&buffer, &size, wide_name.c_str()) != 0 || buffer == nullptr) {
+        return {};
+    }
+    std::filesystem::path value(buffer);
+    std::free(buffer);
+    return value;
+#else
     const char* value = std::getenv(name);
     return value != nullptr && value[0] != '\0' ? path_from_utf8(value) : std::filesystem::path{};
+#endif
 }
 
 /// Gives the home folder of the user.

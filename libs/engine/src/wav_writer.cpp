@@ -38,7 +38,8 @@ void put32(std::uint8_t* out, std::uint32_t value) noexcept {
 /// Opens a file for binary writing, with a UTF-8 path on all systems.
 std::FILE* open_for_write(const std::filesystem::path& file) {
 #ifdef _WIN32
-    return _wfopen(file.c_str(), L"wb");
+    std::FILE* handle = nullptr;
+    return _wfopen_s(&handle, file.c_str(), L"wb") == 0 ? handle : nullptr;
 #else
     return std::fopen(file.c_str(), "wb");
 #endif
