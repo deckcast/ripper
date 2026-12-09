@@ -47,6 +47,8 @@ Do these steps:
 
 The `-ninja` presets on Windows can use ccache. Run them from a developer command prompt for the same architecture.
 
+`vcpkg-configuration.json` adds the ports folder of core (`external/core/ports`) as an overlay, so that vcpkg builds the libraries that core keeps a copy of, for example PFFFT, the same way as core.
+
 `vcpkg.json` has the same dependencies and the same `builtin-baseline` as the `vcpkg.json` of core. When you move the core pin to a core that changes its `vcpkg.json`, change the `vcpkg.json` of Ripper in the same commit.
 
 ## Build without vcpkg
