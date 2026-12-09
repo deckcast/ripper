@@ -104,6 +104,8 @@ public:
 
     /// Gives the cover view next to the track table.
     [[nodiscard]] const ui::ImageView& cover_view() const noexcept { return *cover_view_; }
+    /// Gives the model of the track table.
+    [[nodiscard]] const ui::TableModel& track_model() const noexcept;
 
     /// Waits until the database thread stops. The tests use it.
     void wait_for_database();

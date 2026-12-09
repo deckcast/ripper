@@ -6,9 +6,12 @@
 #include <deckcast/base/path.hpp>
 #include <deckcast/ripper/time_format.hpp>
 
+#include <algorithm>
 #include <array>
 #include <charconv>
 #include <cstdio>
+#include <optional>
+#include <string_view>
 #include <utility>
 
 namespace dc::ripper::app {
@@ -82,6 +85,22 @@ std::string hex32(std::uint32_t value) {
     return buffer.data();
 }
 
+/// Reads the percentage at the end of a status text, such as "Encoding 64%", as a value from 0 to 1.
+std::optional<float> status_progress(std::string_view text) {
+    if (text.empty() || text.back() != '%') {
+        return std::nullopt;
+    }
+    const auto space = text.rfind(' ');
+    const auto digits = text.substr(space == std::string_view::npos ? 0 : space + 1);
+    int percent = 0;
+    const auto* end = digits.data() + digits.size() - 1;
+    const auto [ptr, ec] = std::from_chars(digits.data(), end, percent);
+    if (ec != std::errc{} || ptr != end) {
+        return std::nullopt;
+    }
+    return static_cast<float>(std::clamp(percent, 0, 100)) / 100.0f;
+}
+
 }  // namespace
 
 /// The rows of the track table, as text.
@@ -94,6 +113,14 @@ public:
     [[nodiscard]] std::string_view cell(std::size_t row, std::size_t column) const override {
         return row < rows.size() && column < rows[row].size() ? std::string_view(rows[row][column])
                                                               : std::string_view{};
+    }
+
+    /// Gives the progress of a status cell that ends with a percentage, such as "Ripping 38%", or none.
+    [[nodiscard]] std::optional<float> cell_progress(std::size_t row, std::size_t column) const override {
+        if (column != kStatus) {
+            return std::nullopt;
+        }
+        return status_progress(cell(row, column));
     }
 
     std::vector<std::vector<std::string>> rows;  ///< The cells of each row.
@@ -1013,6 +1040,11 @@ void MainWindow::show_sample_progress() {
     progress_text_->set_text("Ripping track 4");
     disc_facts_ = "AccurateRip: the disc is in the database   CTDB: in the database   C2: yes";
     update_status_right();
+}
+
+/// Gives the model of the track table.
+const ui::TableModel& MainWindow::track_model() const noexcept {
+    return *model_;
 }
 
 /// Asks the root for a new layout.

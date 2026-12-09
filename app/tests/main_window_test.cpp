@@ -94,6 +94,31 @@ TEST(MainWindow, ReadsAndRipsTheDemoDisc) {
     std::filesystem::remove_all(dir, ec);
 }
 
+/// Checks that a status with a percentage shows a progress bar in its cell and other statuses do not.
+TEST(MainWindow, ShowsTrackProgressInTheStatus) {
+    ui::Root root(ui::Theme::make(ui::Product::ripper, ui::Mode::light));
+    PostQueue posts;
+    AppSettings settings;
+    settings.online = false;
+    MainWindow window(root, posts.poster(), make_demo_source(0), settings, {});
+    root.layout({1280, 800});
+    window.wait_for_worker();
+    posts.drain();
+    ASSERT_EQ(window.state(), MainWindow::State::ready);
+    window.show_sample_progress();
+    const auto& model = window.track_model();
+    constexpr std::size_t status_column = 8;
+    EXPECT_FALSE(model.cell_progress(0, status_column).has_value());  // "Accurate (AR 24, CTDB 12)"
+    ASSERT_TRUE(model.cell_progress(2, status_column).has_value());   // "Encoding 64%"
+    EXPECT_FLOAT_EQ(*model.cell_progress(2, status_column), 0.64F);
+    ASSERT_TRUE(model.cell_progress(3, status_column).has_value());  // "Ripping 38%"
+    EXPECT_FLOAT_EQ(*model.cell_progress(3, status_column), 0.38F);
+    EXPECT_FALSE(model.cell_progress(4, status_column).has_value());  // "Waiting"
+    EXPECT_FALSE(model.cell_progress(3, 1).has_value());              // the title
+    window.wait_for_cover();
+    posts.drain();
+}
+
 /// Checks the disc image rip of the window: the box makes the rip button rip an image.
 TEST(MainWindow, RipsADiscImage) {
     const auto dir = std::filesystem::temp_directory_path() / "ripper_test_main_window_image";
