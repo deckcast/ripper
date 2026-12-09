@@ -1,0 +1,7 @@
+# DeckCast Ripper documentation
+
+| Document | Contents |
+| --- | --- |
+| [building.md](building.md) | How to get the source, build Ripper and run the tests and benchmarks |
+| [architecture.md](architecture.md) | The parts of Ripper and how they use DeckCast core |
+| [roadmap.md](roadmap.md) | The milestones and what each one contains |
