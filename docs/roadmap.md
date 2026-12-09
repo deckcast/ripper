@@ -9,6 +9,7 @@
 | 3 | Command-line program, for tests on real drives | Done |
 | 4 | Main window: drive list, album fields, track table with grid lines, progress, Rip button | Done |
 | 5 | Shared library: add the ripped files to the shared DeckCast database, record each rip, show the earlier rips of a disc | Done |
+| 6 | Optional database: no database by default, the dialog "Connect to a database?" on open, Database... to change or disconnect | Done |
 
 ## Later milestones
 

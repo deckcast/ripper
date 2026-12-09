@@ -32,13 +32,15 @@ namespace dc::ripper::app {
 /// Runs a function on the UI thread later. Safe to call from all threads.
 using Poster = std::function<void(std::function<void()>)>;
 
-/// Opens the shared database. It runs on the worker thread. An empty function means no library, for
-/// example in the demo mode.
+/// Opens a database. It runs on the database thread.
 using CatalogOpener = std::function<Result<std::unique_ptr<RipCatalog>>()>;
 
 /// Opens a catalog in a private SQLite database in memory: the demo mode uses it, so the demo does
 /// not change the library of the user.
 [[nodiscard]] Result<std::unique_ptr<RipCatalog>> memory_catalog();
+
+/// Opens a catalog in a SQLite database file. "Choose database file..." uses it.
+[[nodiscard]] Result<std::unique_ptr<RipCatalog>> file_catalog(const std::filesystem::path& file);
 
 /// What the library step of a rip did, for the notice.
 struct LibraryOutcome {
@@ -57,10 +59,11 @@ public:
         ripping,  ///< The worker rips the disc.
     };
 
-    /// Builds the widgets into the root, and reads the disc in the first drive. open_catalog opens
-    /// the shared database on the worker thread when the window needs it first.
+    /// Builds the widgets into the root, and reads the disc in the first drive. No database is
+    /// connected. shared_catalog opens the shared DeckCast library; when it is empty, the dialog
+    /// disables that choice. With ask_database, the window shows the database dialog at once.
     MainWindow(ui::Root& root, Poster post, std::unique_ptr<DiscSource> source, AppSettings settings,
-               std::filesystem::path settings_path, CatalogOpener open_catalog = {});
+               std::filesystem::path settings_path, CatalogOpener shared_catalog = {}, bool ask_database = false);
 
     /// Stops the worker and saves the settings.
     ~MainWindow();
@@ -79,6 +82,31 @@ public:
 
     /// Waits until the worker stops. The screenshot mode and the tests use it.
     void wait_for_worker();
+
+    /// Shows the dialog "Connect to a database?": the shared DeckCast library, a database file, no
+    /// database, and Disconnect when a database is connected.
+    void show_database_dialog();
+
+    /// Opens a database on the database thread. The old database stays until the new one is open.
+    void connect_database(CatalogOpener open);
+
+    /// Closes the database. The window then works with the files only.
+    void disconnect_database();
+
+    /// Shows the folder dialog for the output folder.
+    void choose_output_folder();
+
+    /// Sets the output folder, as a choice in the folder dialog does.
+    void set_output_folder(const std::filesystem::path& folder);
+
+    /// Waits until the database thread stops. The tests use it.
+    void wait_for_database();
+
+    /// Gives the name of the connected database, or an empty text when no database is connected.
+    [[nodiscard]] const std::string& database_name() const noexcept { return database_name_; }
+
+    /// Gives the text on the right of the status bar: the disc facts and the database.
+    [[nodiscard]] const std::string& status_right() const noexcept { return status_->right(); }
 
     /// Gives the state.
     [[nodiscard]] State state() const noexcept { return state_; }
@@ -121,9 +149,12 @@ private:
     void show_notice(ui::NoticeKind kind, const std::string& title, const std::string& detail);
     /// Shows the result of a rip and of its library step.
     void apply_report(Result<RipReport> report, std::optional<LibraryOutcome> library);
-    /// Opens the shared database on the worker thread when it is not open. Gives nullptr when there
-    /// is no library or it cannot open; error then tells why.
-    [[nodiscard]] RipCatalog* catalog_on_worker(std::string& error);
+    /// Asks for a database file with the file dialog, and connects to it.
+    void choose_database_file();
+    /// Shows the result of a connect: the name of the database and the earlier rips of the disc.
+    void apply_connected(Result<std::string> name, std::string earlier);
+    /// Puts the disc facts and the database name on the right of the status bar.
+    void update_status_right();
     /// Adds the files of a rip to the library and records the rip. Runs on the worker thread.
     [[nodiscard]] LibraryOutcome add_to_library(const DiscInfo& disc, const AlbumMetadata& album,
                                                 const RipSettings& settings, const RipReport& report);
@@ -141,8 +172,13 @@ private:
     std::unique_ptr<DiscSource> source_;
     AppSettings settings_;
     std::filesystem::path settings_path_;
-    CatalogOpener open_catalog_;
-    std::unique_ptr<RipCatalog> catalog_;  ///< The shared database. Only the worker thread uses it.
+    CatalogOpener shared_catalog_;
+    std::mutex catalog_mutex_;             ///< Locks catalog_. The worker and the database thread use it.
+    std::unique_ptr<RipCatalog> catalog_;  ///< The connected database, or nullptr.
+    std::thread database_thread_;
+    std::string database_name_;  ///< The name of the connected database, or empty.
+    bool connecting_{false};
+    std::string disc_facts_;  ///< The disc facts on the right of the status bar.
 
     State state_{State::idle};
     std::thread worker_;
@@ -162,6 +198,7 @@ private:
     ui::Dropdown* drive_list_{nullptr};
     ui::Button* read_button_{nullptr};
     ui::Button* eject_button_{nullptr};
+    ui::Button* database_button_{nullptr};
     std::vector<ui::Notice*> notices_;
     ui::TextField* artist_{nullptr};
     ui::TextField* title_{nullptr};
@@ -175,6 +212,7 @@ private:
     ui::Dropdown* gaps_{nullptr};
     ui::TextField* offset_{nullptr};
     ui::TextField* output_dir_{nullptr};
+    ui::Button* browse_button_{nullptr};
     ui::CheckBox* library_box_{nullptr};
     ui::Button* rip_button_{nullptr};
     ui::Button* cancel_button_{nullptr};

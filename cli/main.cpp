@@ -4,6 +4,7 @@
 // deckcast-ripper-cli: rips an audio CD from the command line with the rip engine of Ripper.
 // It is for scripts, for servers without a window system, and for tests on real drives.
 
+#include <deckcast/base/path.hpp>
 #include <deckcast/cd/drive.hpp>
 #include <deckcast/net/http.hpp>
 #include <deckcast/net/musicbrainz.hpp>
@@ -20,6 +21,7 @@
 #include <atomic>
 #include <csignal>
 #include <cstdio>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -89,12 +91,31 @@ void print_info(const ripper::DiscInfo& disc, const ripper::AlbumMetadata& album
     }
 }
 
-/// Adds the files of the rip to the shared library and records the rip. Gives false when that failed.
-bool add_to_library(const ripper::DiscInfo& disc, const ripper::AlbumMetadata& album,
+/// Opens the shared DeckCast library, or a SQLite file that exists.
+dc::Result<std::unique_ptr<ripper::RipCatalog>> open_database(const std::string& database) {
+    if (database == ripper::cli::kSharedLibrary) {
+        return ripper::RipCatalog::open_shared();
+    }
+    dc::db::Config config;
+    config.file = dc::path_from_utf8(database);
+    config.create = false;
+    auto connection = dc::db::Connection::open(config);
+    if (!connection.ok()) {
+        return connection.error();
+    }
+    auto catalog = ripper::RipCatalog::open(std::move(connection).value());
+    if (catalog.ok()) {
+        catalog.value()->set_name(dc::path_to_utf8(config.file.filename()));
+    }
+    return catalog;
+}
+
+/// Adds the files of the rip to the library of the database and records the rip. Gives false when that failed.
+bool add_to_library(const std::string& database, const ripper::DiscInfo& disc, const ripper::AlbumMetadata& album,
                     const ripper::RipSettings& settings, const ripper::RipReport& report, bool quiet) {
-    auto catalog = ripper::RipCatalog::open_shared();
+    auto catalog = open_database(database);
     if (!catalog.ok()) {
-        note("Library: cannot open the shared database: " + catalog.error().message);
+        note("Library: cannot open the database: " + catalog.error().message);
         return false;
     }
     auto added = catalog.value()->add_rip(ripper::make_rip_record(disc, album, settings, report, 0));
@@ -218,8 +239,8 @@ int run(const ripper::cli::Options& o) {
         std::printf("%s\n", report.value().log.string().c_str());
     }
     bool library_ok = true;
-    if (o.library) {
-        library_ok = add_to_library(disc.value(), album, settings, report.value(), o.quiet);
+    if (o.database) {
+        library_ok = add_to_library(*o.database, disc.value(), album, settings, report.value(), o.quiet);
     }
     return report.value().ok() && library_ok ? 0 : 2;
 }

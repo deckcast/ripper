@@ -97,7 +97,8 @@ std::string usage() {
            "  --release N          Use the Nth MusicBrainz release, from 1 (default: the best match)\n"
            "  --no-musicbrainz     Do not look up the album at MusicBrainz\n"
            "  --no-accuraterip     Do not get the AccurateRip database\n"
-           "  --no-library         Do not add the files to the shared DeckCast library\n"
+           "  --library            Add the files to the shared DeckCast library and record the rip\n"
+           "  --database FILE      Add the files to the library in a SQLite database file\n"
            "  --keep-wav           Keep the WAV files after the encode\n"
            "  --overwrite          Replace files that exist\n"
            "  --no-cue             Do not write a CUE sheet\n"
@@ -107,8 +108,9 @@ std::string usage() {
            "Exit status: 0 when all tracks are secure and accurate (or the disc is not in AccurateRip),\n"
            "2 when the rip ended with problems or the library step failed, and 1 for an error.\n"
            "\n"
-           "The library: after a rip, the program adds the files to the shared DeckCast database and\n"
-           "records the rip. Set DECKCAST_DATABASE or database.json to use a database server.\n";
+           "Without --library or --database, the program uses no database and writes the files only.\n"
+           "--library uses the shared DeckCast database: DECKCAST_DATABASE, database.json or the\n"
+           "default file.\n";
 }
 
 /// Reads the command, then each option and its value.
@@ -257,8 +259,14 @@ Result<Options> parse_options(const std::vector<std::string>& args) {
             o.musicbrainz = false;
         } else if (a == "--no-accuraterip") {
             o.accuraterip = false;
-        } else if (a == "--no-library") {
-            o.library = false;
+        } else if (a == "--library") {
+            o.database = kSharedLibrary;
+        } else if (a == "--database") {
+            auto v = value(a);
+            if (!v.ok()) {
+                return v.error();
+            }
+            o.database = v.value();
         } else if (a == "--keep-wav") {
             o.settings.keep_wav = true;
         } else if (a == "--overwrite") {

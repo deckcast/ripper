@@ -41,7 +41,8 @@ TEST(CliOptions, RipSettings) {
                             "--release",
                             "2",
                             "--no-musicbrainz",
-                            "--no-library",
+                            "--database",
+                            "/music/studio.sqlite",
                             "--keep-wav",
                             "--overwrite",
                             "--speed",
@@ -61,7 +62,7 @@ TEST(CliOptions, RipSettings) {
     EXPECT_FALSE(v.settings.rip.use_c2);
     EXPECT_EQ(v.release, 1);
     EXPECT_FALSE(v.musicbrainz);
-    EXPECT_FALSE(v.library);
+    EXPECT_EQ(v.database, "/music/studio.sqlite");
     EXPECT_TRUE(v.settings.keep_wav);
     EXPECT_TRUE(v.settings.overwrite);
     EXPECT_EQ(v.read_speed, 1764);
@@ -74,7 +75,8 @@ TEST(CliOptions, FormatsAndDefaults) {
     ASSERT_TRUE(o.ok());
     EXPECT_EQ(o.value().settings.codec, media::Codec::flac);
     EXPECT_EQ(o.value().settings.gap_mode, GapMode::append_to_previous);
-    EXPECT_TRUE(o.value().library);
+    EXPECT_FALSE(o.value().database.has_value());
+    EXPECT_EQ(parse_options({"rip", "--library"}).value().database, kSharedLibrary);
     EXPECT_EQ(parse_options({"--format", "mp3", "--bitrate", "320"}).value().settings.bit_rate, 320000);
     EXPECT_EQ(parse_options({"--format", "ogg"}).value().settings.codec, media::Codec::vorbis);
 }

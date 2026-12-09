@@ -90,13 +90,13 @@ public:
 
 /// Builds the widgets, lists the drives and reads the first disc.
 MainWindow::MainWindow(ui::Root& root, Poster post, std::unique_ptr<DiscSource> source, AppSettings settings,
-                       std::filesystem::path settings_path, CatalogOpener open_catalog)
+                       std::filesystem::path settings_path, CatalogOpener shared_catalog, bool ask_database)
     : root_(root),
       post_(std::move(post)),
       source_(std::move(source)),
       settings_(std::move(settings)),
       settings_path_(std::move(settings_path)),
-      open_catalog_(std::move(open_catalog)),
+      shared_catalog_(std::move(shared_catalog)),
       model_(std::make_shared<TrackModel>()) {
     build();
     drives_ = source_->drives();
@@ -109,12 +109,17 @@ MainWindow::MainWindow(ui::Root& root, Poster post, std::unique_ptr<DiscSource> 
     } else {
         read_disc();
     }
+    update_status_right();
+    if (ask_database) {
+        show_database_dialog();
+    }
 }
 
-/// Stops the rip, waits for the worker and saves the settings.
+/// Stops the rip, waits for the worker and the database thread, and saves the settings.
 MainWindow::~MainWindow() {
     cancel_ = true;
     wait_for_worker();
+    wait_for_database();
     if (!settings_path_.empty()) {
         save_settings(settings_, settings_path_);
     }
@@ -133,6 +138,8 @@ void MainWindow::build() {
     drive_list_->set_fixed_size({260, 0});
     read_button_ = &header.emplace<ui::Button>("Read disc");
     read_button_->on_click([this] { read_disc(); });
+    database_button_ = &header.emplace<ui::Button>("Database...");
+    database_button_->on_click([this] { show_database_dialog(); });
     eject_button_ = &header.emplace<ui::Button>("Eject");
     eject_button_->on_click([this] {
         if (auto ok = source_->eject(selected_drive()); !ok.ok()) {
@@ -219,10 +226,10 @@ void MainWindow::build() {
     offset_->set_fixed_size({70, 0});
     output_dir_ = &rip_row.emplace<ui::TextField>(path_to_utf8(settings_.output_dir), "Output folder");
     output_dir_->set_flex(1);
-    if (open_catalog_) {
-        library_box_ = &rip_row.emplace<ui::CheckBox>("Add to library", settings_.add_to_library);
-        library_box_->on_change([this](bool on) { settings_.add_to_library = on; });
-    }
+    browse_button_ = &rip_row.emplace<ui::Button>("Browse...");
+    browse_button_->on_click([this] { choose_output_folder(); });
+    library_box_ = &rip_row.emplace<ui::CheckBox>("Add to library", settings_.add_to_library);
+    library_box_->on_change([this](bool on) { settings_.add_to_library = on; });
     cancel_button_ = &rip_row.emplace<ui::Button>("Cancel");
     cancel_button_->on_click([this] { cancel(); });
     rip_button_ = &rip_row.emplace<ui::Button>("Start ripping", ui::ButtonKind::primary);
@@ -294,7 +301,8 @@ void MainWindow::apply_loaded(Result<LoadedDisc> loaded) {
         show_notice(no_disc ? ui::NoticeKind::warning : ui::NoticeKind::error,
                     no_disc ? "No disc in the drive" : "The disc could not be read", loaded.error().message);
         status_->set_left("");
-        status_->set_right("");
+        disc_facts_.clear();
+        update_status_right();
         return;
     }
     loaded_ = std::move(loaded).value();
@@ -320,7 +328,8 @@ void MainWindow::apply_loaded(Result<LoadedDisc> loaded) {
         ar = loaded_->accuraterip->found ? "AccurateRip: the disc is in the database"
                                          : "AccurateRip: the disc is not in the database";
     }
-    status_->set_right(ar + (loaded_->c2 ? "   C2: yes" : "   C2: no"));
+    disc_facts_ = ar + (loaded_->c2 ? "   C2: yes" : "   C2: no");
+    update_status_right();
     if (loaded_->notes.empty()) {
         show_notice(ui::NoticeKind::info, earlier_rips_.empty() ? "" : "This disc was ripped before", earlier_rips_);
     } else {
@@ -412,12 +421,11 @@ void MainWindow::set_state(State state) {
     rip_button_->set_enabled(state == State::ready);
     cancel_button_->set_enabled(state == State::ripping);
     for (ui::Widget* w : std::initializer_list<ui::Widget*>{artist_, title_, date_, genre_, release_list_, format_,
-                                                            gaps_, offset_, output_dir_}) {
+                                                            gaps_, offset_, output_dir_, browse_button_}) {
         w->set_enabled(state == State::ready);
     }
-    if (library_box_ != nullptr) {
-        library_box_->set_enabled(state == State::ready);
-    }
+    library_box_->set_enabled(state == State::ready && !database_name_.empty() && !connecting_);
+    database_button_->set_enabled(state != State::ripping && !connecting_);
     relayout();
 }
 
@@ -519,7 +527,7 @@ void MainWindow::start_rip() {
     };
 
     const auto drive = selected_drive();
-    const bool library = settings_.add_to_library && open_catalog_;
+    const bool library = settings_.add_to_library && !database_name_.empty();
     run_worker([this, drive, settings = std::move(settings).value(), events, album = album_, disc = *loaded_, library] {
         auto report = source_->rip(drive, disc, album, settings, *events, &cancel_);
         std::optional<LibraryOutcome> outcome;
@@ -551,31 +559,166 @@ Result<std::unique_ptr<RipCatalog>> memory_catalog() {
     return RipCatalog::open(std::move(connection).value());
 }
 
-/// Opens the catalog with the opener the first time, and keeps it for the next jobs.
-RipCatalog* MainWindow::catalog_on_worker(std::string& error) {
-    if (catalog_) {
-        return catalog_.get();
+/// Opens a SQLite connection to the file. The file must exist: the dialog opens files that exist.
+Result<std::unique_ptr<RipCatalog>> file_catalog(const std::filesystem::path& file) {
+    db::Config config;
+    config.file = file;
+    config.create = false;
+    auto connection = db::Connection::open(config);
+    if (!connection.ok()) {
+        return connection.error();
     }
-    if (!open_catalog_) {
-        error = "There is no library in this mode.";
-        return nullptr;
+    auto catalog = RipCatalog::open(std::move(connection).value());
+    if (catalog.ok()) {
+        catalog.value()->set_name(path_to_utf8(file.filename()));
     }
-    auto opened = open_catalog_();
-    if (!opened.ok()) {
-        error = "Cannot open the shared database: " + opened.error().message;
-        return nullptr;
+    return catalog;
+}
+
+/// Shows the dialog with the choices. Each button closes the dialog, then calls its action.
+void MainWindow::show_database_dialog() {
+    auto dialog = std::make_unique<ui::Dialog>("Connect to a database?", 560.0F);
+    auto& text = dialog->set_body(std::make_unique<ui::Label>(
+        "A database keeps your library and shares it with the other DeckCast programs. Without one, Ripper works "
+        "with the files only.",
+        ui::TextRole::body));
+    text.set_wrap(true);
+    if (!database_name_.empty()) {
+        dialog->add_button("Disconnect", [this] { disconnect_database(); });
     }
-    catalog_ = std::move(opened).value();
-    return catalog_.get();
+    dialog->add_button("No database", {}, ui::DialogButton::cancel);
+    dialog->add_button("Choose database file...", [this] { choose_database_file(); });
+    auto& shared = dialog->add_button(
+        "Shared DeckCast library", [this] { connect_database(shared_catalog_); }, ui::DialogButton::accept);
+    shared.set_enabled(static_cast<bool>(shared_catalog_));
+    ui::Dialog::show(root_.context(), std::move(dialog));
+}
+
+/// Shows the folder dialog at the present output folder, then puts the chosen folder in the field.
+void MainWindow::choose_output_folder() {
+    ui::FileDialogOptions options;
+    options.mode = ui::FileDialogMode::folder;
+    options.title = "Choose the output folder";
+    options.accept_label = "Use this folder";
+    options.folder = path_from_utf8(output_dir_->text());
+    ui::show_file_dialog(root_.context(), std::move(options), [this](ui::FileDialogResult result) {
+        if (result.status == ui::FileDialogStatus::failed) {
+            show_notice(ui::NoticeKind::error, "The folder dialog failed", result.message);
+        }
+        if (result.status != ui::FileDialogStatus::chosen || result.paths.empty()) {
+            return;
+        }
+        set_output_folder(result.paths.front());
+    });
+}
+
+/// Puts the folder in the field and in the settings.
+void MainWindow::set_output_folder(const std::filesystem::path& folder) {
+    output_dir_->set_text(path_to_utf8(folder));
+    settings_.output_dir = folder;
+    relayout();
+}
+
+/// Shows the file dialog for SQLite files, then connects to the chosen file.
+void MainWindow::choose_database_file() {
+    ui::FileDialogOptions options;
+    options.mode = ui::FileDialogMode::open;
+    options.title = "Choose a database file";
+    options.filters = {{"Databases", {"*.sqlite", "*.db"}}};
+    ui::show_file_dialog(root_.context(), std::move(options), [this](ui::FileDialogResult result) {
+        if (result.status == ui::FileDialogStatus::failed) {
+            show_notice(ui::NoticeKind::error, "The file dialog failed", result.message);
+        }
+        if (result.status != ui::FileDialogStatus::chosen || result.paths.empty()) {
+            return;
+        }
+        connect_database([file = result.paths.front()] { return file_catalog(file); });
+    });
+}
+
+/// Opens the database on the database thread, puts it in place under the lock, and reads the earlier
+/// rips of the loaded disc.
+void MainWindow::connect_database(CatalogOpener open) {
+    if (!open) {
+        return;
+    }
+    wait_for_database();
+    connecting_ = true;
+    set_state(state_);
+    update_status_right();
+    std::optional<DiscInfo> disc;
+    if (loaded_) {
+        disc = loaded_->disc;
+    }
+    database_thread_ = std::thread([this, open = std::move(open), disc = std::move(disc)] {
+        auto opened = open();
+        if (!opened.ok()) {
+            post_([this, error = opened.error()] { apply_connected(error, {}); });
+            return;
+        }
+        std::string name = opened.value()->name();
+        {
+            const std::lock_guard lock(catalog_mutex_);
+            catalog_ = std::move(opened).value();
+        }
+        std::string earlier = disc ? describe_earlier_rips(*disc) : std::string{};
+        post_([this, name = std::move(name), earlier = std::move(earlier)]() mutable {
+            apply_connected(std::move(name), std::move(earlier));
+        });
+    });
+}
+
+/// Keeps the name, or shows why the database did not open.
+void MainWindow::apply_connected(Result<std::string> name, std::string earlier) {
+    connecting_ = false;
+    if (!name.ok()) {
+        show_notice(ui::NoticeKind::error, "The database did not open", name.error().message);
+    } else {
+        database_name_ = std::move(name).value();
+        earlier_rips_ = std::move(earlier);
+        if (!earlier_rips_.empty() && state_ == State::ready) {
+            show_notice(ui::NoticeKind::info, "This disc was ripped before", earlier_rips_);
+        }
+    }
+    set_state(state_);
+    update_status_right();
+}
+
+/// Closes the database under the lock. The database button is disabled during a rip, so no rip waits.
+void MainWindow::disconnect_database() {
+    wait_for_database();
+    {
+        const std::lock_guard lock(catalog_mutex_);
+        catalog_.reset();
+    }
+    database_name_.clear();
+    earlier_rips_.clear();
+    set_state(state_);
+    update_status_right();
+}
+
+/// Joins the database thread.
+void MainWindow::wait_for_database() {
+    if (database_thread_.joinable()) {
+        database_thread_.join();
+    }
+}
+
+/// Writes "<disc facts>   Database: <name>", or "No database".
+void MainWindow::update_status_right() {
+    std::string db = connecting_              ? "Database: connecting..."
+                     : database_name_.empty() ? "No database"
+                                              : "Database: " + database_name_;
+    status_->set_right(disc_facts_.empty() ? db : disc_facts_ + "   " + db);
 }
 
 /// Records the rip and makes the line of the notice.
 LibraryOutcome MainWindow::add_to_library(const DiscInfo& disc, const AlbumMetadata& album, const RipSettings& settings,
                                           const RipReport& report) {
-    std::string error;
-    RipCatalog* catalog = catalog_on_worker(error);
+    const std::lock_guard lock(catalog_mutex_);
+    RipCatalog* catalog = catalog_.get();
     if (catalog == nullptr) {
-        return {false, "Library: " + error};
+        return {false, "Library: no database is connected."};
     }
     auto added = catalog->add_rip(make_rip_record(disc, album, settings, report, 0));
     if (!added.ok()) {
@@ -592,15 +735,11 @@ LibraryOutcome MainWindow::add_to_library(const DiscInfo& disc, const AlbumMetad
 
 /// Gives "Ripped on DATE (N tracks, accurate)." for the newest rip, and the count of the others.
 std::string MainWindow::describe_earlier_rips(const DiscInfo& disc) {
-    if (!open_catalog_) {
+    const std::lock_guard lock(catalog_mutex_);
+    if (!catalog_) {
         return {};
     }
-    std::string error;
-    RipCatalog* catalog = catalog_on_worker(error);
-    if (catalog == nullptr) {
-        return {};
-    }
-    auto rips = catalog->rips_of_disc(disc);
+    auto rips = catalog_->rips_of_disc(disc);
     if (!rips.ok() || rips.value().empty()) {
         return {};
     }
@@ -679,7 +818,8 @@ void MainWindow::show_sample_progress() {
     update_rows();
     progress_->set_progress(0.42f);
     progress_text_->set_text("Ripping track 4");
-    status_->set_right("AccurateRip: the disc is in the database   C2: yes");
+    disc_facts_ = "AccurateRip: the disc is in the database   C2: yes";
+    update_status_right();
 }
 
 /// Asks the root for a new layout.

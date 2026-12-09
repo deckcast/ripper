@@ -6,6 +6,7 @@
 // Options:
 //   --demo              Use the demo disc in place of the CD drives.
 //   --screenshot FILE   Draw the window with the demo disc during a rip into a PNG file, and stop.
+//   --database-dialog   With --screenshot: draw the dialog "Connect to a database?" in place of the rip.
 //   --dark              Use the dark theme.
 //   --version           Write the version and stop.
 
@@ -18,6 +19,7 @@
 #include <string>
 #include <utility>
 
+#include <deckcast/db/profile.hpp>
 #include <deckcast/ripper/version.hpp>
 #include <deckcast/ui/image.hpp>
 #include <deckcast/ui/surface.hpp>
@@ -39,6 +41,7 @@ struct Args {
     bool dark{false};
     bool version{false};
     std::string screenshot;
+    bool database_dialog{false};
 };
 
 /// Reads the options. Unknown options are ignored, so that system options do not stop the program.
@@ -51,11 +54,30 @@ Args parse_args(int argc, char** argv) {
             a.dark = true;
         } else if (std::strcmp(argv[i], "--version") == 0) {
             a.version = true;
+        } else if (std::strcmp(argv[i], "--database-dialog") == 0) {
+            a.database_dialog = true;
         } else if (std::strcmp(argv[i], "--screenshot") == 0 && i + 1 < argc) {
             a.screenshot = argv[++i];
         }
     }
     return a;
+}
+
+/// Opens the demo library: a database in memory, so the demo does not change the library of the user.
+dc::Result<std::unique_ptr<dc::ripper::RipCatalog>> demo_catalog() {
+    auto catalog = app::memory_catalog();
+    if (catalog.ok()) {
+        catalog.value()->set_name("Demo library (in memory)");
+    }
+    return catalog;
+}
+
+/// Gives the opener of the shared DeckCast library, or an empty function when no profile is found.
+app::CatalogOpener shared_opener() {
+    if (!dc::db::find_profile().ok()) {
+        return {};
+    }
+    return dc::ripper::RipCatalog::open_shared;
 }
 
 /// Draws the window with the demo disc, without a window system, into a PNG file.
@@ -83,10 +105,17 @@ int screenshot(const Args& a) {
     };
     app::AppSettings settings;
     settings.output_dir = "~/Music";
-    app::MainWindow window(root, post, app::make_demo_source(0), settings, {}, app::memory_catalog);
+    app::MainWindow window(root, post, app::make_demo_source(0), settings, {}, demo_catalog);
     window.wait_for_worker();
     drain();
-    window.show_sample_progress();
+    if (a.database_dialog) {
+        window.show_database_dialog();
+    } else {
+        window.connect_database(demo_catalog);
+        window.wait_for_database();
+        drain();
+        window.show_sample_progress();
+    }
     const ui::Size size{1280, 800};
     root.layout(size);
     root.tick(0.0);
@@ -132,7 +161,7 @@ int main(int argc, char** argv) {
     auto source = a.demo ? app::make_demo_source(150) : app::make_drive_source();
     app::MainWindow main_window(
         window.root(), [&application](std::function<void()> fn) { application->post(std::move(fn)); },
-        std::move(source), app::load_settings(file), file,
-        a.demo ? app::CatalogOpener(app::memory_catalog) : app::CatalogOpener(dc::ripper::RipCatalog::open_shared));
+        std::move(source), app::load_settings(file), file, a.demo ? app::CatalogOpener(demo_catalog) : shared_opener(),
+        true);
     return application->run();
 }
