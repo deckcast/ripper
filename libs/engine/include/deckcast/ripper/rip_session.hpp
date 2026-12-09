@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 The DeckCast authors
+
+#pragma once
+
+/// @file
+/// The rip of an album: a secure rip of each track into a WAV file, with the gap mode, then an encode
+/// in the background while the next track rips, the AccurateRip result, a CUE sheet and a rip log.
+/// Run it on a worker thread, never on the UI thread.
+
+#include <deckcast/base/result.hpp>
+#include <deckcast/cd/accuraterip.hpp>
+#include <deckcast/cd/ripper.hpp>
+#include <deckcast/media/encoder.hpp>
+#include <deckcast/ripper/accuraterip_db.hpp>
+#include <deckcast/ripper/album.hpp>
+#include <deckcast/ripper/disc.hpp>
+#include <deckcast/ripper/gap_plan.hpp>
+
+#include <atomic>
+#include <cstdint>
+#include <filesystem>
+#include <functional>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace dc::ripper {
+
+/// The default pattern of the output file names. See dc::media::expand_output_template().
+inline constexpr const char* kDefaultNamePattern = "{album_artist}/{album}/{track:2} {title}";
+
+/// The settings of a rip.
+struct RipSettings {
+    std::filesystem::path output_dir;                       ///< The folder of the output files.
+    std::string name_pattern{kDefaultNamePattern};          ///< The pattern of each track file, without extension.
+    std::optional<media::Codec> codec{media::Codec::flac};  ///< The encode codec. Nothing keeps the WAV files only.
+    int compression_level{-1};                              ///< The codec effort. -1 gives the default.
+    std::int64_t bit_rate{0};                               ///< Bits per second for lossy codecs. 0 gives the default.
+    bool keep_wav{false};                                   ///< Keep the WAV files after a good encode.
+    GapMode gap_mode{GapMode::append_to_previous};          ///< What to do with the pregaps.
+    cd::RipOptions rip;                                     ///< The secure rip settings and the read offset.
+    std::vector<int> tracks;                                ///< The track numbers to rip. Empty rips all audio tracks.
+    bool write_cue{true};                                   ///< Write a CUE sheet (only for a rip of all tracks).
+    bool write_log{true};                                   ///< Write the rip log.
+    bool overwrite{false};                                  ///< Replace files that exist.
+    std::size_t encode_threads{0};                          ///< The encode threads. 0 uses the hardware threads.
+    std::string date;                                       ///< The date of the log. Empty uses the time now (UTC).
+};
+
+/// The result of one track.
+struct TrackResult {
+    int number{0};                                 ///< The track number.
+    TrackFile plan;                                ///< The sectors of the file.
+    cd::TrackRip rip;                              ///< The secure rip of the TOC range of the track.
+    std::uint32_t file_crc32{0};                   ///< The CRC-32 of the audio in the file.
+    std::uint32_t file_crc32_skip_zero{0};         ///< The CRC-32 of the file without the zero samples.
+    std::optional<cd::AccurateRipMatch> accurate;  ///< The AccurateRip result, when the database has the disc.
+    std::filesystem::path wav;                     ///< The WAV file.
+    std::filesystem::path output;                  ///< The encoded file, or the WAV file when there is no codec.
+    bool encoded{false};                           ///< True when the encode is done (or there is no codec).
+    std::string encode_error;                      ///< Why the encode failed, or empty.
+
+    /// Tells if each sector had enough equal reads.
+    [[nodiscard]] bool secure() const noexcept { return rip.suspicious.empty(); }
+};
+
+/// The result of a rip.
+struct RipReport {
+    std::vector<TrackResult> tracks;  ///< The ripped tracks, in order.
+    std::filesystem::path cue;        ///< The CUE sheet, or empty.
+    std::filesystem::path log;        ///< The rip log, or empty.
+    std::string log_text;             ///< The text of the rip log.
+
+    /// Tells if all tracks are secure, encoded and, when the database has the disc, accurate.
+    [[nodiscard]] bool ok() const noexcept;
+};
+
+/// What happens during a rip. All functions are optional. They run on the thread of rip_album(), or
+/// on an encode thread (on_encode). They must return quickly.
+struct RipEvents {
+    /// The rip progress of a track, 0 to 1.
+    std::function<void(int track, double progress)> on_rip_progress;
+    /// A track is ripped and its encode is queued.
+    std::function<void(const TrackResult& track)> on_track_ripped;
+    /// The encode progress of a track, 0 to 1, and its end (done true, error empty when it succeeded).
+    std::function<void(int track, double progress, bool done, const std::string& error)> on_encode;
+};
+
+/// Rips the album: for each track, a secure rip of its TOC range with the reader, the audio sent to
+/// the WAV files of the gap plan, and an encode job. The AccurateRip result uses the TOC range of
+/// each track, so it does not change with the gap mode. The CRC of the file covers the audio in the
+/// file. When cancel becomes true, the rip stops at the next block and fails with conflict; the
+/// files of the track that was ripping are removed. A read that fails fails the rip with its error.
+/// A track with suspicious sectors is kept, and the report and the log name the sectors.
+[[nodiscard]] Result<RipReport> rip_album(cd::SectorReader& reader, const DiscInfo& disc, const AlbumMetadata& album,
+                                          const RipSettings& settings,
+                                          const std::optional<AccurateRipData>& accuraterip,
+                                          const RipEvents& events = {}, const std::atomic<bool>* cancel = nullptr);
+
+}  // namespace dc::ripper

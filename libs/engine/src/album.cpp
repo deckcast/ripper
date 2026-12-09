@@ -1,0 +1,119 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 The DeckCast authors
+
+#include "deckcast/ripper/album.hpp"
+
+#include <algorithm>
+
+namespace dc::ripper {
+
+/// Finds the track by its number.
+const TrackMetadata* AlbumMetadata::track(int number) const noexcept {
+    const auto it = std::find_if(tracks.begin(), tracks.end(), [number](const auto& t) { return t.number == number; });
+    return it == tracks.end() ? nullptr : &*it;
+}
+
+/// Makes one item for each track number, with no text.
+AlbumMetadata empty_album(int first_track, int track_count) {
+    AlbumMetadata album;
+    for (int i = 0; i < track_count; ++i) {
+        TrackMetadata track;
+        track.number = first_track + i;
+        album.tracks.push_back(track);
+    }
+    return album;
+}
+
+/// Copies the album and track text of the first block. A track performer that is the same as the
+/// album performer stays empty, so that the tags do not repeat it.
+AlbumMetadata album_from_cd_text(const cd::CdText& text, int first_track, int track_count) {
+    AlbumMetadata album = empty_album(first_track, track_count);
+    if (text.blocks.empty()) {
+        return album;
+    }
+    const auto& block = text.blocks.front();
+    album.artist = block.album.performer;
+    album.title = block.album.title;
+    album.barcode = block.album.code;
+    album.genre = block.genre_text;
+    for (auto& track : album.tracks) {
+        const int index = track.number - block.first_track;
+        if (index < 0 || static_cast<std::size_t>(index) >= block.tracks.size()) {
+            continue;
+        }
+        const auto& entry = block.tracks[static_cast<std::size_t>(index)];
+        track.title = entry.title;
+        track.artist = entry.performer == album.artist ? std::string{} : entry.performer;
+        track.composer = entry.composer;
+        track.isrc = entry.code;
+    }
+    return album;
+}
+
+/// Copies the release fields and the tracks of the medium.
+AlbumMetadata album_from_release(const net::ReleaseInfo& release, int medium, int first_track) {
+    if (medium < 0) {
+        medium = std::max(release.matched_medium, 0);
+    }
+    AlbumMetadata album;
+    album.artist = release.artist;
+    album.title = release.title;
+    album.date = release.date;
+    album.barcode = release.barcode;
+    album.release_id = release.source == "musicbrainz" ? release.id : std::string{};
+    album.disc_count = std::max(static_cast<int>(release.media.size()), 1);
+    if (static_cast<std::size_t>(medium) >= release.media.size()) {
+        return album;
+    }
+    const auto& m = release.media[static_cast<std::size_t>(medium)];
+    album.disc_number = m.position;
+    if (!m.disc_ids.empty()) {
+        album.disc_id = m.disc_ids.front();
+    }
+    int number = first_track;
+    for (const auto& t : m.tracks) {
+        TrackMetadata track;
+        track.number = number++;
+        track.title = t.title;
+        track.artist = t.artist == album.artist ? std::string{} : t.artist;
+        track.recording_id = t.recording_id;
+        if (!t.isrcs.empty()) {
+            track.isrc = t.isrcs.front();
+        }
+        album.tracks.push_back(std::move(track));
+    }
+    return album;
+}
+
+/// Adds each tag that has a value.
+std::vector<std::pair<std::string, std::string>> track_tags(const AlbumMetadata& album, int number, int track_total) {
+    std::vector<std::pair<std::string, std::string>> tags;
+    auto add = [&tags](const char* key, const std::string& value) {
+        if (!value.empty()) {
+            tags.emplace_back(key, value);
+        }
+    };
+    const TrackMetadata* track = album.track(number);
+    const std::string artist = track != nullptr && !track->artist.empty() ? track->artist : album.artist;
+    add("artist", artist);
+    add("album_artist", album.artist);
+    add("album", album.title);
+    add("title", track != nullptr ? track->title : std::string{});
+    add("track", std::to_string(number) + "/" + std::to_string(track_total));
+    if (album.disc_count > 1) {
+        add("disc", std::to_string(album.disc_number) + "/" + std::to_string(album.disc_count));
+    }
+    add("date", album.date);
+    add("genre", album.genre);
+    if (track != nullptr) {
+        add("composer", track->composer);
+        add("ISRC", track->isrc);
+        add("MUSICBRAINZ_TRACKID", track->recording_id);
+    }
+    add("BARCODE", album.barcode);
+    add("MUSICBRAINZ_ALBUMID", album.release_id);
+    add("MUSICBRAINZ_DISCID", album.disc_id);
+    return tags;
+}
+
+}  // namespace dc::ripper

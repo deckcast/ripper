@@ -6,7 +6,7 @@ Ripper is a C++20 program on DeckCast core. Core is in the `external/core` submo
 
 | Part | Folder | Contents |
 | --- | --- | --- |
-| Rip engine | `libs/engine` | The target `ripper_engine`, namespace `dc::ripper`. The rip session, the gap modes, the output files and the encode jobs. It has no UI |
+| Rip engine | `libs/engine` | The target `ripper_engine`, namespace `dc::ripper`. The disc facts, the album data, the gap modes, the rip, the output files and the encode jobs. It has no UI. See [engine.md](engine.md) |
 | Window program | `app` | `deckcast-ripper`: the main window, the menus and the dialogs, with `dc_ui` |
 
 The window program and a later command-line program use the same engine. Thus the tests of the engine test the rip of both programs.

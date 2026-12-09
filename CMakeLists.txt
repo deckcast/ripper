@@ -25,6 +25,9 @@ set(DC_BUILD_TESTS OFF)
 set(DC_BUILD_BENCHMARKS OFF)
 set(DC_BUILD_EXAMPLES OFF)
 set(DC_BUILD_UI ${RIPPER_BUILD_APP})
+# The engine needs dc_media (FFmpeg) for the encode and dc_net (libcurl) for the online data.
+set(DC_WITH_FFMPEG ON)
+set(DC_WITH_NET ON)
 add_subdirectory(external/core EXCLUDE_FROM_ALL)
 
 list(APPEND CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/cmake" "${PROJECT_SOURCE_DIR}/external/core/cmake")
@@ -35,6 +38,10 @@ if(RIPPER_BUILD_TESTS)
   enable_testing()
   include(GoogleTest)
 endif()
+
+# The emulated disc of the core tests: the tests and the benchmarks of the engine use it.
+add_library(ripper_test_support INTERFACE)
+target_include_directories(ripper_test_support INTERFACE "${PROJECT_SOURCE_DIR}/external/core/libs/cd/tests")
 
 add_subdirectory(libs/engine)
 if(RIPPER_BUILD_APP)
