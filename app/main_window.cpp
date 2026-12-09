@@ -226,6 +226,8 @@ void MainWindow::build() {
     offset_->set_fixed_size({70, 0});
     output_dir_ = &rip_row.emplace<ui::TextField>(path_to_utf8(settings_.output_dir), "Output folder");
     output_dir_->set_flex(1);
+    browse_button_ = &rip_row.emplace<ui::Button>("Browse...");
+    browse_button_->on_click([this] { choose_output_folder(); });
     library_box_ = &rip_row.emplace<ui::CheckBox>("Add to library", settings_.add_to_library);
     library_box_->on_change([this](bool on) { settings_.add_to_library = on; });
     cancel_button_ = &rip_row.emplace<ui::Button>("Cancel");
@@ -419,7 +421,7 @@ void MainWindow::set_state(State state) {
     rip_button_->set_enabled(state == State::ready);
     cancel_button_->set_enabled(state == State::ripping);
     for (ui::Widget* w : std::initializer_list<ui::Widget*>{artist_, title_, date_, genre_, release_list_, format_,
-                                                            gaps_, offset_, output_dir_}) {
+                                                            gaps_, offset_, output_dir_, browse_button_}) {
         w->set_enabled(state == State::ready);
     }
     library_box_->set_enabled(state == State::ready && !database_name_.empty() && !connecting_);
@@ -590,6 +592,31 @@ void MainWindow::show_database_dialog() {
         "Shared DeckCast library", [this] { connect_database(shared_catalog_); }, ui::DialogButton::accept);
     shared.set_enabled(static_cast<bool>(shared_catalog_));
     ui::Dialog::show(root_.context(), std::move(dialog));
+}
+
+/// Shows the folder dialog at the present output folder, then puts the chosen folder in the field.
+void MainWindow::choose_output_folder() {
+    ui::FileDialogOptions options;
+    options.mode = ui::FileDialogMode::folder;
+    options.title = "Choose the output folder";
+    options.accept_label = "Use this folder";
+    options.folder = path_from_utf8(output_dir_->text());
+    ui::show_file_dialog(root_.context(), std::move(options), [this](ui::FileDialogResult result) {
+        if (result.status == ui::FileDialogStatus::failed) {
+            show_notice(ui::NoticeKind::error, "The folder dialog failed", result.message);
+        }
+        if (result.status != ui::FileDialogStatus::chosen || result.paths.empty()) {
+            return;
+        }
+        set_output_folder(result.paths.front());
+    });
+}
+
+/// Puts the folder in the field and in the settings.
+void MainWindow::set_output_folder(const std::filesystem::path& folder) {
+    output_dir_->set_text(path_to_utf8(folder));
+    settings_.output_dir = folder;
+    relayout();
 }
 
 /// Shows the file dialog for SQLite files, then connects to the chosen file.

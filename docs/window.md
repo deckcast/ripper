@@ -10,7 +10,7 @@
 2. Put an audio CD in the drive. The program reads the disc when it starts. Click **Read disc** after you change the disc.
 3. The program gets the album data from MusicBrainz. When MusicBrainz has more than one release, select the correct release in the list on the right of the album fields. The last item of the list uses the CD-TEXT of the disc.
 4. Change the album artist, the album title, the year and the genre if necessary. Select a track in the table to change its title and its artist.
-5. Select the format, the gap mode, the read offset of the drive and the output folder. When a database is connected, keep **Add to library** on to add the files to its library. See [library.md](library.md).
+5. Select the format, the gap mode, the read offset of the drive and the output folder. Type the folder, or click **Browse...** to choose it in the folder dialog. When a database is connected, keep **Add to library** on to add the files to its library. See [library.md](library.md).
 6. Click **Start ripping**. The Status column shows the progress of each track. **Cancel** stops the rip.
 
 ## Status of a track

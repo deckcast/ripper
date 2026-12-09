@@ -93,6 +93,12 @@ public:
     /// Closes the database. The window then works with the files only.
     void disconnect_database();
 
+    /// Shows the folder dialog for the output folder.
+    void choose_output_folder();
+
+    /// Sets the output folder, as a choice in the folder dialog does.
+    void set_output_folder(const std::filesystem::path& folder);
+
     /// Waits until the database thread stops. The tests use it.
     void wait_for_database();
 
@@ -206,6 +212,7 @@ private:
     ui::Dropdown* gaps_{nullptr};
     ui::TextField* offset_{nullptr};
     ui::TextField* output_dir_{nullptr};
+    ui::Button* browse_button_{nullptr};
     ui::CheckBox* library_box_{nullptr};
     ui::Button* rip_button_{nullptr};
     ui::Button* cancel_button_{nullptr};

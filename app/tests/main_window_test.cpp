@@ -207,6 +207,10 @@ TEST(MainWindow, ConnectsAndDisconnects) {
 
     window.show_database_dialog();
     window.disconnect_database();
+
+    window.set_output_folder(dir / "Rips");
+    window.choose_output_folder();
+    root.layout({1280, 800});
     EXPECT_TRUE(window.database_name().empty());
     EXPECT_NE(window.status_right().find("No database"), std::string::npos) << window.status_right();
     std::filesystem::remove_all(dir, ec);
