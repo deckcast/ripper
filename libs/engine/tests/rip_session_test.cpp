@@ -243,3 +243,31 @@ TEST(RipSession, ExistingFileIsAConflict) {
 
 }  // namespace
 }  // namespace dc::ripper
+
+#include "deckcast/ripper/demo_disc.hpp"
+
+namespace dc::ripper {
+namespace {
+
+/// Checks that the demo disc rips securely to WAV files with the gaps of its plan.
+TEST(DemoDisc, RipsSecurely) {
+    test::TestDir dir;
+    DemoSectorReader reader;
+    const auto info = demo_disc_info();
+    EXPECT_EQ(info.isrcs[0], "ZZDC02600001");
+    auto settings = wav_settings(dir.path());
+    settings.tracks = {1, 2};
+    auto report = rip_album(reader, info, demo_album(), settings, std::nullopt);
+    ASSERT_TRUE(report.ok()) << report.error().message;
+    ASSERT_EQ(report.value().tracks.size(), 2U);
+    EXPECT_TRUE(report.value().ok());
+    EXPECT_EQ(report.value().tracks[0].output.filename(), "01 Signal Orange.wav");
+    // The pregap of track 2 is silence at the end of track 1.
+    const auto audio = wav_audio(report.value().tracks[0].output);
+    ASSERT_EQ(audio.size(), 1500U * 2352U);
+    EXPECT_TRUE(std::all_of(audio.end() - 75 * 2352, audio.end(), [](std::uint8_t b) { return b == 0; }));
+    EXPECT_FALSE(std::all_of(audio.begin(), audio.begin() + 2352, [](std::uint8_t b) { return b == 0; }));
+}
+
+}  // namespace
+}  // namespace dc::ripper

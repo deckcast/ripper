@@ -5,5 +5,6 @@
 | [building.md](building.md) | How to get the source, build Ripper and run the tests and benchmarks |
 | [architecture.md](architecture.md) | The parts of Ripper and how they use DeckCast core |
 | [engine.md](engine.md) | The rip engine: disc facts, album data, gap modes, the rip, the output files |
+| [window.md](window.md) | The window program: use, track status, settings and options |
 | [cli.md](cli.md) | The command-line program, and how to test a real drive |
 | [roadmap.md](roadmap.md) | The milestones and what each one contains |

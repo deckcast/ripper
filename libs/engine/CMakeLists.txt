@@ -7,6 +7,7 @@ ripper_add_library(engine
     src/accuraterip_db.cpp
     src/album.cpp
     src/cue_sheet.cpp
+    src/demo_disc.cpp
     src/disc.cpp
     src/gap_plan.cpp
     src/rip_session.cpp

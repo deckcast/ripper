@@ -4,4 +4,6 @@ DeckCast Ripper is the secure audio CD ripper of the DeckCast suite. It reads ea
 
 Ripper is free software under the [GNU GPL, version 3 or later](LICENSE).
 
+![The main window](docs/images/main-window-light.png)
+
 For the details, read [docs/](docs/README.md).

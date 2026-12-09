@@ -65,7 +65,8 @@ ctest --preset dev
 
 | Program | Contents |
 | --- | --- |
-| `app/deckcast-ripper` | The window program. `--version` writes the version and stops |
+| `app/deckcast-ripper` | The window program. See [window.md](window.md) |
+| `app/ripper_app_tests` | The tests of the window program |
 | `cli/deckcast-ripper-cli` | The command-line program. See [cli.md](cli.md) |
 | `cli/ripper_cli_tests` | The tests of the command line |
 | `libs/engine/ripper_engine_tests` | The unit tests of the rip engine |

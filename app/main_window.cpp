@@ -1,0 +1,591 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 The DeckCast authors
+
+#include "main_window.hpp"
+
+#include <deckcast/base/path.hpp>
+#include <deckcast/ripper/time_format.hpp>
+
+#include <array>
+#include <charconv>
+#include <cstdio>
+#include <utility>
+
+namespace dc::ripper::app {
+
+namespace {
+
+/// The columns of the track table.
+enum Col : std::size_t { kNumber, kTitle, kArtist, kStart, kLength, kGap, kIsrc, kCrc, kStatus, kColumnCount };
+
+/// Gives the table columns.
+std::vector<ui::Column> track_columns() {
+    auto col = [](std::string title, float width, float flex, bool numeric) {
+        ui::Column c;
+        c.title = std::move(title);
+        c.width = width;
+        c.flex = flex;
+        c.numeric = numeric;
+        c.sortable = false;
+        return c;
+    };
+    return {col("#", 44, 0, true),      col("Title", 200, 2, false),  col("Artist", 140, 1, false),
+            col("Start", 76, 0, true),  col("Length", 76, 0, true),   col("Gap", 76, 0, true),
+            col("ISRC", 136, 0, false), col("Copy CRC", 92, 0, true), col("Status", 170, 0, false)};
+}
+
+/// Gives the codec of an output format.
+std::optional<media::Codec> codec_of(OutputFormat format) {
+    switch (format) {
+        case OutputFormat::flac: return media::Codec::flac;
+        case OutputFormat::wav: return std::nullopt;
+        case OutputFormat::mp3: return media::Codec::mp3;
+        case OutputFormat::opus: return media::Codec::opus;
+    }
+    return media::Codec::flac;
+}
+
+/// Gives the status text of a ripped track.
+std::string final_status(const TrackResult& t) {
+    std::string s;
+    if (!t.secure()) {
+        s = std::to_string(t.rip.suspicious.size()) + " suspicious";
+    } else if (t.accurate && t.accurate->accurate()) {
+        s = "Accurate (" + std::to_string(std::max(t.accurate->confidence_v1, t.accurate->confidence_v2)) + ")";
+    } else if (t.accurate) {
+        s = "Not accurate";
+    } else {
+        s = "Secure";
+    }
+    if (!t.encode_error.empty()) {
+        s += ", encode failed";
+    }
+    return s;
+}
+
+/// Gives a CRC as 8 hexadecimal digits.
+std::string hex32(std::uint32_t value) {
+    std::array<char, 12> buffer{};
+    std::snprintf(buffer.data(), buffer.size(), "%08X", static_cast<unsigned>(value));
+    return buffer.data();
+}
+
+}  // namespace
+
+/// The rows of the track table, as text.
+class MainWindow::TrackModel final : public ui::TableModel {
+public:
+    /// Gives the number of rows.
+    [[nodiscard]] std::size_t row_count() const override { return rows.size(); }
+
+    /// Gives the text of a cell.
+    [[nodiscard]] std::string_view cell(std::size_t row, std::size_t column) const override {
+        return row < rows.size() && column < rows[row].size() ? std::string_view(rows[row][column])
+                                                              : std::string_view{};
+    }
+
+    std::vector<std::vector<std::string>> rows;  ///< The cells of each row.
+    std::vector<int> numbers;                    ///< The track number of each row.
+};
+
+/// Builds the widgets, lists the drives and reads the first disc.
+MainWindow::MainWindow(ui::Root& root, Poster post, std::unique_ptr<DiscSource> source, AppSettings settings,
+                       std::filesystem::path settings_path)
+    : root_(root),
+      post_(std::move(post)),
+      source_(std::move(source)),
+      settings_(std::move(settings)),
+      settings_path_(std::move(settings_path)),
+      model_(std::make_shared<TrackModel>()) {
+    build();
+    drives_ = source_->drives();
+    drive_list_->set_options(drives_.empty() ? std::vector<std::string>{"No CD drive"} : drives_);
+    set_state(State::idle);
+    if (drives_.empty()) {
+        show_notice(ui::NoticeKind::warning, "No CD drive found",
+                    "Connect a drive. On Linux, your user needs read access to /dev/sr*, usually through the cdrom or "
+                    "optical group.");
+    } else {
+        read_disc();
+    }
+}
+
+/// Stops the rip, waits for the worker and saves the settings.
+MainWindow::~MainWindow() {
+    cancel_ = true;
+    wait_for_worker();
+    if (!settings_path_.empty()) {
+        save_settings(settings_, settings_path_);
+    }
+}
+
+/// Lays out the window from the top: header, notices, album fields, table, track fields, rip row, progress, status.
+void MainWindow::build() {
+    namespace ui = dc::ui;
+    auto& page = root_.set_content(std::make_unique<ui::Stack>(ui::Axis::vertical, 12.0f));
+    page.set_padding(ui::Insets::all(20)).set_align(ui::Align::stretch);
+
+    auto& header = page.emplace<ui::Stack>(ui::Axis::horizontal, 10.0f);
+    header.set_align(ui::Align::center);
+    header.emplace<ui::Label>("DeckCast Ripper", ui::TextRole::display).set_flex(1);
+    drive_list_ = &header.emplace<ui::Dropdown>(std::vector<std::string>{"No CD drive"});
+    drive_list_->set_fixed_size({260, 0});
+    read_button_ = &header.emplace<ui::Button>("Read disc");
+    read_button_->on_click([this] { read_disc(); });
+    eject_button_ = &header.emplace<ui::Button>("Eject");
+    eject_button_->on_click([this] {
+        if (auto ok = source_->eject(selected_drive()); !ok.ok()) {
+            show_notice(ui::NoticeKind::error, "The drive did not open", ok.error().message);
+        }
+    });
+
+    for (const auto kind :
+         {ui::NoticeKind::info, ui::NoticeKind::success, ui::NoticeKind::warning, ui::NoticeKind::error}) {
+        auto& n = page.emplace<ui::Notice>(kind, "");
+        n.set_visible(false);
+        notices_.push_back(&n);
+    }
+
+    auto& album_row = page.emplace<ui::Stack>(ui::Axis::horizontal, 10.0f);
+    album_row.set_align(ui::Align::center);
+    artist_ = &album_row.emplace<ui::TextField>("", "Album artist");
+    artist_->set_flex(2);
+    artist_->on_change([this](const std::string& t) {
+        album_.artist = t;
+        update_rows();
+    });
+    title_ = &album_row.emplace<ui::TextField>("", "Album title");
+    title_->set_flex(3);
+    title_->on_change([this](const std::string& t) { album_.title = t; });
+    date_ = &album_row.emplace<ui::TextField>("", "Year");
+    date_->set_fixed_size({90, 0});
+    date_->on_change([this](const std::string& t) { album_.date = t; });
+    genre_ = &album_row.emplace<ui::TextField>("", "Genre");
+    genre_->set_fixed_size({140, 0});
+    genre_->on_change([this](const std::string& t) { album_.genre = t; });
+    release_list_ = &album_row.emplace<ui::Dropdown>(std::vector<std::string>{"CD-TEXT"});
+    release_list_->set_fixed_size({240, 0});
+    release_list_->on_change([this](std::size_t i) { choose_release(i); });
+
+    table_ = &page.emplace<ui::Table>(track_columns(), model_, ui::SelectionMode::single);
+    table_->set_flex(1);
+    table_->on_selection_change([this] { show_selected_track(); });
+
+    auto& track_row = page.emplace<ui::Stack>(ui::Axis::horizontal, 10.0f);
+    track_row.set_align(ui::Align::center);
+    track_row.emplace<ui::Label>("Track", ui::TextRole::caption);
+    track_title_ = &track_row.emplace<ui::TextField>("", "Track title");
+    track_title_->set_flex(3);
+    track_title_->on_change([this](const std::string& t) {
+        const auto rows = table_->selected_rows();
+        if (!rows.empty() && rows.front() < model_->numbers.size()) {
+            for (auto& track : album_.tracks) {
+                if (track.number == model_->numbers[rows.front()]) {
+                    track.title = t;
+                }
+            }
+            update_rows();
+        }
+    });
+    track_artist_ = &track_row.emplace<ui::TextField>("", "Track artist (empty: the album artist)");
+    track_artist_->set_flex(2);
+    track_artist_->on_change([this](const std::string& t) {
+        const auto rows = table_->selected_rows();
+        if (!rows.empty() && rows.front() < model_->numbers.size()) {
+            for (auto& track : album_.tracks) {
+                if (track.number == model_->numbers[rows.front()]) {
+                    track.artist = t;
+                }
+            }
+            update_rows();
+        }
+    });
+
+    auto& rip_row = page.emplace<ui::Stack>(ui::Axis::horizontal, 10.0f);
+    rip_row.set_align(ui::Align::center);
+    format_ = &rip_row.emplace<ui::SegmentedControl>(std::vector<std::string>{"FLAC", "WAV", "MP3", "Opus"},
+                                                     static_cast<int>(settings_.format));
+    format_->set_fixed_size({280, 0});
+    format_->on_change([this](int i) { settings_.format = static_cast<OutputFormat>(i); });
+    gaps_ = &rip_row.emplace<ui::Dropdown>(
+        std::vector<std::string>{"Gaps: append to previous", "Gaps: leave out", "Gaps: append to next"},
+        static_cast<std::size_t>(settings_.gap_mode));
+    gaps_->set_fixed_size({230, 0});
+    gaps_->on_change([this](std::size_t i) { settings_.gap_mode = static_cast<GapMode>(i); });
+    rip_row.emplace<ui::Label>("Read offset", ui::TextRole::caption);
+    offset_ = &rip_row.emplace<ui::TextField>(std::to_string(settings_.read_offset), "0");
+    offset_->set_fixed_size({70, 0});
+    output_dir_ = &rip_row.emplace<ui::TextField>(path_to_utf8(settings_.output_dir), "Output folder");
+    output_dir_->set_flex(1);
+    cancel_button_ = &rip_row.emplace<ui::Button>("Cancel");
+    cancel_button_->on_click([this] { cancel(); });
+    rip_button_ = &rip_row.emplace<ui::Button>("Start ripping", ui::ButtonKind::primary);
+    rip_button_->on_click([this] { start_rip(); });
+
+    auto& progress_row = page.emplace<ui::Stack>(ui::Axis::horizontal, 12.0f);
+    progress_row.set_align(ui::Align::center);
+    progress_ = &progress_row.emplace<ui::ProgressBar>(0.0f);
+    progress_->set_flex(1);
+    progress_text_ = &progress_row.emplace<ui::Label>("", ui::TextRole::value);
+    progress_text_->set_fixed_size({220, 0});
+
+    status_ = &page.emplace<ui::StatusBar>("", "");
+}
+
+/// Gives the drive in the drive list.
+std::string MainWindow::selected_drive() const {
+    const auto i = drive_list_->selected();
+    return i < drives_.size() ? drives_[i] : std::string{};
+}
+
+/// Starts a job on a new worker thread, after the previous one ended.
+void MainWindow::run_worker(std::function<void()> job) {
+    wait_for_worker();
+    cancel_ = false;
+    worker_ = std::thread(std::move(job));
+}
+
+/// Joins the worker thread.
+void MainWindow::wait_for_worker() {
+    if (worker_.joinable()) {
+        worker_.join();
+    }
+}
+
+/// Reads the disc on the worker thread.
+void MainWindow::read_disc() {
+    const auto drive = selected_drive();
+    if (drive.empty() || state_ == State::ripping || state_ == State::reading) {
+        return;
+    }
+    set_state(State::reading);
+    show_notice(ui::NoticeKind::info, "Reading the disc",
+                settings_.online ? "The TOC, the gaps, MusicBrainz and AccurateRip" : "The TOC and the gaps");
+    progress_text_->set_text("Reading the disc...");
+    run_worker([this, drive] {
+        auto loaded = source_->load(drive, settings_.online);
+        post_([this, loaded = std::move(loaded)]() mutable { apply_loaded(std::move(loaded)); });
+    });
+}
+
+/// Keeps the disc, fills the release list and the album data, and shows the facts in the status bar.
+void MainWindow::apply_loaded(Result<LoadedDisc> loaded) {
+    report_.reset();
+    track_status_.clear();
+    track_crc_.clear();
+    progress_->set_progress(0.0f);
+    progress_text_->set_text("");
+    if (!loaded.ok()) {
+        loaded_.reset();
+        album_ = {};
+        update_rows();
+        set_state(State::idle);
+        const bool no_disc = loaded.error().code == ErrorCode::not_found;
+        show_notice(no_disc ? ui::NoticeKind::warning : ui::NoticeKind::error,
+                    no_disc ? "No disc in the drive" : "The disc could not be read", loaded.error().message);
+        status_->set_left("");
+        status_->set_right("");
+        return;
+    }
+    loaded_ = std::move(loaded).value();
+    std::vector<std::string> options;
+    for (const auto& r : loaded_->releases) {
+        std::string text = r.artist + " - " + r.title;
+        if (!r.date.empty()) {
+            text += " (" + r.date.substr(0, 4) + (r.country.empty() ? "" : ", " + r.country) + ")";
+        }
+        options.push_back(std::move(text));
+    }
+    options.emplace_back(loaded_->disc.cd_text ? "CD-TEXT" : "No album data");
+    release_list_->set_options(options);
+    release_list_->set_selected(0);
+    choose_release(0);
+
+    const auto& d = loaded_->disc;
+    status_->set_left(std::string(d.drive.vendor + " " + d.drive.product) + "   " +
+                      std::to_string(d.audio_track_count()) + " tracks, " + format_sector_time(d.toc.audio_leadout()) +
+                      "   " + d.accuraterip.file_name());
+    std::string ar = "AccurateRip: not checked";
+    if (loaded_->accuraterip) {
+        ar = loaded_->accuraterip->found ? "AccurateRip: the disc is in the database"
+                                         : "AccurateRip: the disc is not in the database";
+    }
+    status_->set_right(ar + (loaded_->c2 ? "   C2: yes" : "   C2: no"));
+    if (loaded_->notes.empty()) {
+        show_notice(ui::NoticeKind::info, "", "");
+    } else {
+        std::string detail;
+        for (const auto& n : loaded_->notes) {
+            detail += (detail.empty() ? "" : "  ") + n;
+        }
+        show_notice(ui::NoticeKind::warning, "The disc is read, with problems", detail);
+    }
+    set_state(State::ready);
+}
+
+/// Picks the album data of the release, or of CD-TEXT for the last item.
+void MainWindow::choose_release(std::size_t index) {
+    if (!loaded_) {
+        return;
+    }
+    const int release = index < loaded_->releases.size() ? static_cast<int>(index) : -1;
+    album_ = choose_album(loaded_->disc, loaded_->releases, release);
+    show_album();
+}
+
+/// Copies the album data into the fields and the table.
+void MainWindow::show_album() {
+    artist_->set_text(album_.artist);
+    title_->set_text(album_.title);
+    date_->set_text(album_.date);
+    genre_->set_text(album_.genre);
+    update_rows();
+    if (!model_->rows.empty()) {
+        table_->select(root_.context(), 0);
+    }
+    show_selected_track();
+}
+
+/// Makes one row for each audio track, with the status of the rip.
+void MainWindow::update_rows() {
+    const std::size_t old_count = model_->rows.size();
+    model_->rows.clear();
+    model_->numbers.clear();
+    if (loaded_) {
+        const auto& d = loaded_->disc;
+        const auto audio = d.toc.audio_tracks();
+        for (std::size_t k = 0; k < audio.size(); ++k) {
+            const auto& t = d.toc.tracks[audio[k]];
+            const auto* meta = album_.track(t.number);
+            std::vector<std::string> row(kColumnCount);
+            row[kNumber] = std::to_string(t.number);
+            row[kTitle] = meta != nullptr ? meta->title : "";
+            row[kArtist] = meta != nullptr && !meta->artist.empty() ? meta->artist : album_.artist;
+            row[kStart] = format_sector_time(t.lba);
+            row[kLength] = format_sector_time(d.toc.track_sectors(audio[k]));
+            row[kGap] = k < d.pregaps.size() && d.pregaps[k] > 0 ? format_sector_time(d.pregaps[k]) : "";
+            row[kIsrc] = meta != nullptr ? meta->isrc : "";
+            const auto crc = track_crc_.find(t.number);
+            row[kCrc] = crc != track_crc_.end() ? crc->second : "";
+            const auto status = track_status_.find(t.number);
+            row[kStatus] = status != track_status_.end() ? status->second : "";
+            model_->rows.push_back(std::move(row));
+            model_->numbers.push_back(t.number);
+        }
+    }
+    if (model_->rows.size() != old_count) {
+        table_->rows_changed(root_.context());
+    }
+    root_.context().invalidate();
+}
+
+/// Puts the title and the artist of the selected track into the track fields.
+void MainWindow::show_selected_track() {
+    const auto rows = table_->selected_rows();
+    const TrackMetadata* t = nullptr;
+    if (!rows.empty() && rows.front() < model_->numbers.size()) {
+        t = album_.track(model_->numbers[rows.front()]);
+    }
+    track_title_->set_text(t != nullptr ? t->title : "");
+    track_artist_->set_text(t != nullptr ? t->artist : "");
+    track_title_->set_enabled(t != nullptr);
+    track_artist_->set_enabled(t != nullptr);
+}
+
+/// Enables the controls of the state.
+void MainWindow::set_state(State state) {
+    state_ = state;
+    const bool busy = state == State::reading || state == State::ripping;
+    read_button_->set_enabled(!busy && !drives_.empty());
+    eject_button_->set_enabled(!busy && !drives_.empty());
+    drive_list_->set_enabled(!busy && !drives_.empty());
+    rip_button_->set_enabled(state == State::ready);
+    cancel_button_->set_enabled(state == State::ripping);
+    for (ui::Widget* w : std::initializer_list<ui::Widget*>{artist_, title_, date_, genre_, release_list_, format_,
+                                                            gaps_, offset_, output_dir_}) {
+        w->set_enabled(state == State::ready);
+    }
+    relayout();
+}
+
+/// Shows the notice of the kind with the texts, and hides the others. An empty title hides all.
+void MainWindow::show_notice(ui::NoticeKind kind, const std::string& title, const std::string& detail) {
+    for (auto* n : notices_) {
+        const bool show = !title.empty() && n->kind() == kind;
+        n->set_visible(show);
+        if (show) {
+            n->set_text(title, detail);
+        }
+    }
+    relayout();
+}
+
+/// Reads the controls into rip settings.
+Result<RipSettings> MainWindow::rip_settings() {
+    RipSettings s;
+    const std::string& offset_text = offset_->text();
+    int offset = 0;
+    const auto* end = offset_text.data() + offset_text.size();
+    const auto [ptr, ec] = std::from_chars(offset_text.data(), end, offset);
+    if (!offset_text.empty() && (ec != std::errc{} || ptr != end || offset < -5880 || offset > 5880)) {
+        return fail(ErrorCode::invalid_argument, "The read offset must be a number from -5880 to 5880");
+    }
+    if (output_dir_->text().empty()) {
+        return fail(ErrorCode::invalid_argument, "Give an output folder");
+    }
+    settings_.read_offset = offset;
+    settings_.output_dir = path_from_utf8(output_dir_->text());
+    s.output_dir = settings_.output_dir;
+    s.codec = codec_of(settings_.format);
+    s.gap_mode = settings_.gap_mode;
+    s.rip.read_offset = offset;
+    return s;
+}
+
+/// Starts the rip on the worker thread. The events come back to the UI thread through post.
+void MainWindow::start_rip() {
+    if (state_ != State::ready || !loaded_) {
+        return;
+    }
+    auto settings = rip_settings();
+    if (!settings.ok()) {
+        show_notice(ui::NoticeKind::error, "Cannot start the rip", settings.error().message);
+        return;
+    }
+    save_settings(settings_, settings_path_);
+    report_.reset();
+    track_status_.clear();
+    track_crc_.clear();
+    for (const auto n : model_->numbers) {
+        track_status_[n] = "Waiting";
+    }
+    ripped_tracks_ = 0;
+    rip_track_count_ = static_cast<int>(model_->numbers.size());
+    update_rows();
+    show_notice(ui::NoticeKind::info, "", "");
+    set_state(State::ripping);
+
+    auto events = std::make_shared<RipEvents>();
+    auto last_percent = std::make_shared<std::map<int, int>>();
+    auto encode_mutex = std::make_shared<std::mutex>();
+    events->on_rip_progress = [this, last_percent](int track, double p) {
+        const int percent = static_cast<int>(p * 100.0);
+        auto& last = (*last_percent)[track];
+        if (percent == last && p > 0.0) {
+            return;
+        }
+        last = percent;
+        post_([this, track, p] {
+            track_status_[track] = "Ripping " + std::to_string(static_cast<int>(p * 100.0)) + "%";
+            const float overall = rip_track_count_ > 0 ? (static_cast<float>(ripped_tracks_) + static_cast<float>(p)) /
+                                                             static_cast<float>(rip_track_count_)
+                                                       : 0.0f;
+            progress_->set_progress(overall);
+            progress_text_->set_text("Ripping track " + std::to_string(track));
+            update_rows();
+        });
+    };
+    events->on_track_ripped = [this](const TrackResult& t) {
+        post_([this, number = t.number, crc = t.file_crc32, secure = t.secure()] {
+            ++ripped_tracks_;
+            track_crc_[number] = hex32(crc);
+            track_status_[number] = secure ? "Encoding" : "Suspicious, encoding";
+            update_rows();
+        });
+    };
+    events->on_encode = [this, encode_mutex](int track, double p, bool done, const std::string& error) {
+        const std::lock_guard lock(*encode_mutex);
+        post_([this, track, p, done, error] {
+            if (done) {
+                track_status_[track] = error.empty() ? "Encoded" : "Encode failed";
+            } else if (track_status_[track].rfind("Encoding", 0) == 0) {
+                track_status_[track] = "Encoding " + std::to_string(static_cast<int>(p * 100.0)) + "%";
+            }
+            update_rows();
+        });
+    };
+
+    const auto drive = selected_drive();
+    run_worker([this, drive, settings = std::move(settings).value(), events, album = album_, disc = *loaded_] {
+        auto report = source_->rip(drive, disc, album, settings, *events, &cancel_);
+        post_([this, report = std::move(report)]() mutable { apply_report(std::move(report)); });
+    });
+}
+
+/// Asks the worker to stop the rip.
+void MainWindow::cancel() {
+    if (state_ == State::ripping) {
+        cancel_ = true;
+        progress_text_->set_text("Stopping...");
+        root_.context().invalidate();
+    }
+}
+
+/// Shows the status of each track and a notice with the result.
+void MainWindow::apply_report(Result<RipReport> report) {
+    set_state(loaded_ ? State::ready : State::idle);
+    if (!report.ok()) {
+        for (auto& [n, s] : track_status_) {
+            if (s.rfind("Ripping", 0) == 0 || s == "Waiting") {
+                s = report.error().code == ErrorCode::conflict && cancel_ ? "Cancelled" : "Not ripped";
+            }
+        }
+        update_rows();
+        progress_->set_progress(0.0f);
+        progress_text_->set_text("");
+        if (report.error().code == ErrorCode::conflict && cancel_) {
+            show_notice(ui::NoticeKind::warning, "The rip was cancelled", "The tracks that were ripped are kept.");
+        } else {
+            show_notice(ui::NoticeKind::error, "The rip stopped", report.error().message);
+        }
+        return;
+    }
+    report_ = std::move(report).value();
+    for (const auto& t : report_->tracks) {
+        track_status_[t.number] = final_status(t);
+        track_crc_[t.number] = hex32(t.file_crc32);
+    }
+    update_rows();
+    progress_->set_progress(1.0f);
+    progress_->set_done(true);
+    progress_text_->set_text("Done");
+    const auto folder =
+        report_->tracks.empty() ? std::string{} : path_to_utf8(report_->tracks.front().output.parent_path());
+    if (report_->ok()) {
+        const bool checked = loaded_ && loaded_->accuraterip && loaded_->accuraterip->found;
+        show_notice(ui::NoticeKind::success, checked ? "All tracks are accurate" : "All tracks are secure",
+                    (checked ? "" : "The disc is not in the AccurateRip database. ") + std::string("Files: ") + folder);
+    } else {
+        show_notice(ui::NoticeKind::warning, "The rip is complete, with problems",
+                    "Read the status of each track and the log. Files: " + folder);
+    }
+}
+
+/// Fills the table and the progress with values of a rip in progress.
+void MainWindow::show_sample_progress() {
+    if (!loaded_) {
+        return;
+    }
+    set_state(State::ripping);
+    const std::array<const char*, 8> crc{"9F1C2A07", "41B0DD3E", "C2E86A15", "", "", "", "", ""};
+    const std::array<const char*, 8> status{"Accurate (24)", "Accurate (24)", "Encoding 64%", "Ripping 38%",
+                                            "Waiting",       "Waiting",       "Waiting",      "Waiting"};
+    for (std::size_t i = 0; i < model_->numbers.size() && i < status.size(); ++i) {
+        track_status_[model_->numbers[i]] = status[i];
+        if (crc[i][0] != '\0') {
+            track_crc_[model_->numbers[i]] = crc[i];
+        }
+    }
+    update_rows();
+    progress_->set_progress(0.42f);
+    progress_text_->set_text("Ripping track 4");
+    status_->set_right("AccurateRip: the disc is in the database   C2: yes");
+}
+
+/// Asks the root for a new layout.
+void MainWindow::relayout() {
+    root_.context().invalidate_layout();
+    root_.context().invalidate();
+}
+
+}  // namespace dc::ripper::app

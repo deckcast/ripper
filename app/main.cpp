@@ -2,48 +2,116 @@
 // Copyright (C) 2026 The DeckCast authors
 
 // deckcast-ripper: the window program of DeckCast Ripper.
-// This first version opens the main window and shows the CD drives that the system has.
-// The rip controls come with the main window milestone.
+//
+// Options:
+//   --demo              Use the demo disc in place of the CD drives.
+//   --screenshot FILE   Draw the window with the demo disc during a rip into a PNG file, and stop.
+//   --dark              Use the dark theme.
+//   --version           Write the version and stop.
 
 #include <cstdio>
 #include <cstring>
+#include <deque>
+#include <functional>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <utility>
 
-#include <deckcast/cd/drive.hpp>
 #include <deckcast/ripper/version.hpp>
+#include <deckcast/ui/image.hpp>
+#include <deckcast/ui/surface.hpp>
 #include <deckcast/ui/ui.hpp>
 #include <deckcast/ui/window.hpp>
+
+#include "app_settings.hpp"
+#include "disc_source.hpp"
+#include "main_window.hpp"
 
 namespace {
 
 namespace ui = dc::ui;
+namespace app = dc::ripper::app;
 
-/// Gives the text of the drive notice: the drive names, or why there are none.
-std::pair<std::string, std::string> drive_text() {
-    const auto drives = dc::cd::list_cd_drives();
-    if (drives.empty()) {
-        return {"No CD drive found",
-                "Connect a drive. On Linux, your user needs read access to /dev/sr*, usually through the cdrom "
-                "or optical group."};
+/// The command-line options.
+struct Args {
+    bool demo{false};
+    bool dark{false};
+    bool version{false};
+    std::string screenshot;
+};
+
+/// Reads the options. Unknown options are ignored, so that system options do not stop the program.
+Args parse_args(int argc, char** argv) {
+    Args a;
+    for (int i = 1; i < argc; ++i) {
+        if (std::strcmp(argv[i], "--demo") == 0) {
+            a.demo = true;
+        } else if (std::strcmp(argv[i], "--dark") == 0) {
+            a.dark = true;
+        } else if (std::strcmp(argv[i], "--version") == 0) {
+            a.version = true;
+        } else if (std::strcmp(argv[i], "--screenshot") == 0 && i + 1 < argc) {
+            a.screenshot = argv[++i];
+        }
     }
-    std::string names;
-    for (const auto& name : drives) {
-        names += names.empty() ? name : ", " + name;
+    return a;
+}
+
+/// Draws the window with the demo disc, without a window system, into a PNG file.
+int screenshot(const Args& a) {
+    ui::Root root(ui::Theme::make(ui::Product::ripper, a.dark ? ui::Mode::dark : ui::Mode::light));
+    std::mutex mutex;
+    std::deque<std::function<void()>> posted;
+    auto post = [&](std::function<void()> fn) {
+        const std::lock_guard lock(mutex);
+        posted.push_back(std::move(fn));
+    };
+    auto drain = [&] {
+        for (;;) {
+            std::function<void()> fn;
+            {
+                const std::lock_guard lock(mutex);
+                if (posted.empty()) {
+                    return;
+                }
+                fn = std::move(posted.front());
+                posted.pop_front();
+            }
+            fn();
+        }
+    };
+    app::AppSettings settings;
+    settings.output_dir = "~/Music";
+    app::MainWindow window(root, post, app::make_demo_source(0), settings, {});
+    window.wait_for_worker();
+    drain();
+    window.show_sample_progress();
+    const ui::Size size{1280, 800};
+    root.layout(size);
+    root.tick(0.0);
+    root.layout(size);
+    ui::SoftwareSurface surface(size, 2.0f);
+    root.paint(surface.begin());
+    surface.end();
+    if (auto ok = ui::write_png(surface.to_image(), a.screenshot); !ok.ok()) {
+        std::fprintf(stderr, "deckcast-ripper: %s\n", ok.error().message.c_str());
+        return 1;
     }
-    return {drives.size() == 1 ? "1 CD drive found" : std::to_string(drives.size()) + " CD drives found", names};
+    return 0;
 }
 
 }  // namespace
 
-/// Prints the version for --version, or opens the main window and runs the event loop.
+/// Writes the version, draws a screenshot, or opens the main window and runs the event loop.
 int main(int argc, char** argv) {
-    for (int i = 1; i < argc; ++i) {
-        if (std::strcmp(argv[i], "--version") == 0) {
-            std::printf("%s\n", std::string(dc::ripper::program_name()).c_str());
-            return 0;
-        }
+    const Args a = parse_args(argc, argv);
+    if (a.version) {
+        std::printf("%s\n", std::string(dc::ripper::program_name()).c_str());
+        return 0;
+    }
+    if (!a.screenshot.empty()) {
+        return screenshot(a);
     }
 
     auto created = ui::App::create();
@@ -51,26 +119,19 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "deckcast-ripper: %s\n", created.error().message.c_str());
         return 1;
     }
-    auto app = std::move(created).value();
-    auto opened = app->open_window({std::string(dc::ripper::program_name()), {1100, 720}, {640, 400}},
-                                   ui::Theme::make(ui::Product::ripper, ui::Mode::light));
+    auto application = std::move(created).value();
+    auto opened =
+        application->open_window({std::string(dc::ripper::program_name()), {1280, 800}, {900, 560}},
+                                 ui::Theme::make(ui::Product::ripper, a.dark ? ui::Mode::dark : ui::Mode::light));
     if (!opened.ok()) {
         std::fprintf(stderr, "deckcast-ripper: %s\n", opened.error().message.c_str());
         return 1;
     }
     ui::Window& window = *opened.value();
-
-    auto& page = window.root().set_content(std::make_unique<ui::Stack>(ui::Axis::vertical, 16.0f));
-    page.set_padding(ui::Insets::all(24)).set_align(ui::Align::stretch);
-    page.emplace<ui::Label>("DeckCast Ripper", ui::TextRole::display);
-    page.emplace<ui::Label>("Rip. Tag. Mix. Sing. Cast.", ui::TextRole::caption);
-    auto [title, detail] = drive_text();
-    page.emplace<ui::Notice>(ui::NoticeKind::info, std::move(title), std::move(detail));
-
-    window.set_on_key([&](const ui::KeyEvent& e) {
-        if (e.type == ui::KeyType::down && e.key == ui::Key::escape) {
-            window.close();
-        }
-    });
-    return app->run();
+    const auto file = app::settings_file();
+    auto source = a.demo ? app::make_demo_source(150) : app::make_drive_source();
+    app::MainWindow main_window(
+        window.root(), [&application](std::function<void()> fn) { application->post(std::move(fn)); },
+        std::move(source), app::load_settings(file), file);
+    return application->run();
 }
