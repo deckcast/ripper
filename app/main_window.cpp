@@ -577,7 +577,7 @@ Result<std::unique_ptr<RipCatalog>> file_catalog(const std::filesystem::path& fi
 
 /// Shows the dialog with the choices. Each button closes the dialog, then calls its action.
 void MainWindow::show_database_dialog() {
-    auto dialog = std::make_unique<ui::Dialog>("Connect to a database?", 560);
+    auto dialog = std::make_unique<ui::Dialog>("Connect to a database?", 560.0F);
     auto& text = dialog->set_body(std::make_unique<ui::Label>(
         "A database keeps your library and shares it with the other DeckCast programs. Without one, Ripper works "
         "with the files only.",
