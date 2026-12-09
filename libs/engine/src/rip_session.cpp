@@ -179,7 +179,7 @@ const char* codec_name(const std::optional<media::Codec>& codec) {
 }
 
 /// Gives the CTDB lines of the log: the result of each track, or why there is none.
-std::string ctdb_log(const std::optional<CtdbData>& ctdb, const RipReport& report) {
+std::string ctdb_log(const std::optional<cd::CtdbData>& ctdb, const RipReport& report) {
     if (!ctdb) {
         return "CTDB: not checked\n";
     }
@@ -231,7 +231,7 @@ bool RipReport::ok() const noexcept {
 Result<RipReport> rip_album(cd::SectorReader& reader, const DiscInfo& disc, const AlbumMetadata& album,
                             const RipSettings& settings, const std::optional<AccurateRipData>& accuraterip,
                             const RipEvents& events, const std::atomic<bool>* cancel,
-                            const std::optional<CtdbData>& ctdb) {
+                            const std::optional<cd::CtdbData>& ctdb) {
     const auto& toc = disc.toc;
     const auto audio = toc.audio_tracks();
     if (audio.empty()) {
@@ -319,7 +319,7 @@ Result<RipReport> rip_album(cd::SectorReader& reader, const DiscInfo& disc, cons
     });
 
     // The CTDB check needs the audio of all tracks, in order.
-    std::optional<CtdbAccumulator> ctdb_sum;
+    std::optional<cd::CtdbAccumulator> ctdb_sum;
     if (ctdb && ctdb->found && needed.size() == plan.size()) {
         ctdb_sum.emplace(toc);
     }

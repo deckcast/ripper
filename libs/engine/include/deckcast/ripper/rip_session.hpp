@@ -60,7 +60,7 @@ struct TrackResult {
     std::uint32_t file_crc32{0};                   ///< The CRC-32 of the audio in the file.
     std::uint32_t file_crc32_skip_zero{0};         ///< The CRC-32 of the file without the zero samples.
     std::optional<cd::AccurateRipMatch> accurate;  ///< The AccurateRip result, when the database has the disc.
-    std::optional<CtdbTrackMatch>
+    std::optional<cd::CtdbTrackMatch>
         ctdb;                      ///< The CTDB result, when the database has the disc and all tracks were ripped.
     std::filesystem::path wav;     ///< The WAV file.
     std::filesystem::path output;  ///< The encoded file, or the WAV file when there is no codec.
@@ -106,12 +106,12 @@ struct RipEvents {
 /// files of the track that was ripping are removed. A read that fails fails the rip with its error.
 /// A track with suspicious sectors is kept, and the report and the log name the sectors.
 /// When ctdb has the disc and the rip has all audio tracks, each track is also checked against the
-/// CTDB track checksums, with the search for a different offset (see CtdbAccumulator).
+/// CTDB track checksums, with the search for a different offset (see cd::CtdbAccumulator).
 [[nodiscard]] Result<RipReport> rip_album(cd::SectorReader& reader, const DiscInfo& disc, const AlbumMetadata& album,
                                           const RipSettings& settings,
                                           const std::optional<AccurateRipData>& accuraterip,
                                           const RipEvents& events = {}, const std::atomic<bool>* cancel = nullptr,
-                                          const std::optional<CtdbData>& ctdb = std::nullopt);
+                                          const std::optional<cd::CtdbData>& ctdb = std::nullopt);
 
 /// Writes the .cdg file of each track of a rip of a CD+G disc, next to the audio file (see
 /// rip_cdg()). It fails with invalid_argument when the disc has no CD+G format or the rip has no

@@ -8,7 +8,7 @@ The CUETools database (CTDB) keeps checksums of rips that other users sent. Ripp
 
 1. When the disc is read, Ripper sends the TOC of the disc to the CTDB lookup service (`https://db.cue.tools/lookup2.php`). The TOC is the start sector (LBA) of each track, with `-` before a data track, then the lead-out, with `:` between the values. For example `0:15213:32164:46442`.
 2. The service gives an entry for each pressing of the disc. Each entry has a checksum for each audio track and a confidence (the number of rips that gave the entry).
-3. During the rip, `CtdbAccumulator` calculates the CTDB checksum of each track. It keeps only the checksums and 11760 samples at the edges of each track. Thus it needs little memory.
+3. During the rip, `dc::cd::CtdbAccumulator` in core calculates the CTDB checksum of each track. It keeps only the checksums and 11760 samples at the edges of each track. Thus it needs little memory.
 4. After the rip, Ripper compares the checksums with the entries. A track is accurate when an entry has its checksum.
 
 The checksum of a track is the CRC-32 (the zlib form) of the audio bytes of the track. The first 5880 samples (10 sectors) of the disc are not in the checksum of the first track. The last 5880 + r samples of the disc are not in the checksum of the last track. Here r is the audio length in samples modulo 5880.
@@ -53,7 +53,7 @@ Notes:
 
 ## Tests
 
-These parts were tested with emulated discs only, because no real CD+G or CD-i disc and drive were available. The CTDB check was tested against a slow CRC of each window and with the answer format of the live service.
+These parts were tested with emulated discs only, because no real CD+G or CD-i disc and drive were available. Core tests the CTDB checksums against a slow CRC of each window, and with the answer format of the live service (see `docs/modules/cd.md` in core).
 
 ## Sources
 

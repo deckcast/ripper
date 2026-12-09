@@ -338,16 +338,16 @@ TEST(DemoDisc, ChecksCtdb) {
     test::TestDir dir;
     DemoSectorReader reader;
     const auto info = demo_disc_info();
-    CtdbAccumulator expected(info.toc);
+    cd::CtdbAccumulator expected(info.toc);
     std::vector<std::uint8_t> audio(cd::sector_bytes);
     for (std::int32_t s = 0; s < info.toc.leadout; ++s) {
         ASSERT_TRUE(reader.read(s, 1, audio, {}).ok());
         expected.add(audio);
     }
-    CtdbData data;
+    cd::CtdbData data;
     data.found = true;
-    CtdbEntry entry;
-    entry.toc = ctdb_toc(info.toc);
+    cd::CtdbEntry entry;
+    entry.toc = cd::ctdb_toc(info.toc);
     entry.confidence = 3;
     entry.track_crcs = expected.track_crcs();
     data.entries = {entry};

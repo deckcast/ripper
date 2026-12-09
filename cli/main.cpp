@@ -82,7 +82,7 @@ void print_info(const ripper::DiscInfo& disc, const ripper::AlbumMetadata& album
     }
     std::printf("Gaps: %s\n", disc.gaps_scanned ? "found from the Q sub-channel" : disc.scan_note.c_str());
     std::printf("Album: %s - %s %s\n", album.artist.c_str(), album.title.c_str(), album.date.c_str());
-    std::printf("CTDB TOC: %s\n", ripper::ctdb_toc(disc.toc).c_str());
+    std::printf("CTDB TOC: %s\n", dc::cd::ctdb_toc(disc.toc).c_str());
     std::printf("\nTrack  Start      Length     Pregap     ISRC          Title\n");
     const auto audio = disc.toc.audio_tracks();
     for (std::size_t k = 0; k < audio.size(); ++k) {
@@ -256,7 +256,7 @@ int run(const ripper::cli::Options& o) {
         }
     }
 
-    std::optional<ripper::CtdbData> ctdb;
+    std::optional<dc::cd::CtdbData> ctdb;
     if (o.ctdb) {
         auto data = ripper::fetch_ctdb(*http, disc.value().toc);
         if (data.ok()) {

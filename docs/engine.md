@@ -9,7 +9,7 @@ The rip engine is the library `ripper_engine` in `libs/engine`, namespace `dc::r
 | `deckcast/ripper/disc.hpp` | `DiscInfo`, `read_disc`, `identify_disc` and `to_disc_toc`: the TOC, CD-TEXT, pregaps, ISRCs, catalogue number and disc IDs |
 | `deckcast/ripper/album.hpp` | `AlbumMetadata`, `TrackMetadata`, `album_from_cd_text`, `album_from_release`, `empty_album` and `track_tags` |
 | `deckcast/ripper/accuraterip_db.hpp` | `AccurateRipData` and `fetch_accuraterip` |
-| `deckcast/ripper/ctdb.hpp` | `CtdbData`, `CtdbEntry`, `ctdb_toc`, `fetch_ctdb`, `parse_ctdb_response`, `CtdbAccumulator` and `CtdbTrackMatch` |
+| `deckcast/ripper/ctdb.hpp` | `fetch_ctdb`: the CTDB lookup. The checksums and the check are in core (`deckcast/cd/ctdb.hpp`) |
 | `deckcast/ripper/raw_reader.hpp` | `RawSectorReader` and `DriveRawReader`: raw sectors of any type, with the sub-channel |
 | `deckcast/ripper/karaoke.hpp` | `CdgFormat`, `detect_cdg`, `rip_cdg`, `CdgReport` and `cdg_file_for` |
 | `deckcast/ripper/disc_image.hpp` | `ImageSettings`, `ImageReport`, `rip_image`, `make_image_cue_sheet` and `data_sector_mode` |
@@ -61,8 +61,8 @@ The tags have the FFmpeg names that `dc_media` writes: `artist`, `album_artist`,
 
 ## Tests
 
-The tests rip an emulated disc (`external/core/libs/cd/tests/emulated_disc.hpp`) of three tracks with pregaps. They check the sectors of each file in each gap mode, the read offset correction, the FLAC encode, the AccurateRip result, a rip of one track, a suspicious sector, a cancel and a file that exists. A fake HTTP client tests the AccurateRip download and the CTDB lookup. The CTDB tests compare the checksum at each shift with a slow CRC of the window. The CD+G and image tests use an emulated disc for raw reads (`libs/engine/tests/raw_disc.hpp`) with CD+G packs in each layout, sectors that read wrong once, sectors that always read differently, and sectors that fail. The demo disc has CD+G graphics, so the window tests rip `.cdg` files too.
+The tests rip an emulated disc (`external/core/libs/cd/tests/emulated_disc.hpp`) of three tracks with pregaps. They check the sectors of each file in each gap mode, the read offset correction, the FLAC encode, the AccurateRip result, a rip of one track, a suspicious sector, a cancel and a file that exists. A fake HTTP client tests the AccurateRip download and the CTDB lookup. The CD+G and image tests use an emulated disc for raw reads (`libs/engine/tests/raw_disc.hpp`) with CD+G packs in each layout, sectors that read wrong once, sectors that always read differently, and sectors that fail. The demo disc has CD+G graphics, so the window tests rip `.cdg` files too.
 
 ## Benchmarks
 
-`ripper_engine_bench` measures the time format, the gap plan of 99 tracks, the WAV writer (10 s of audio), and the rip of 10 s from the emulated disc, with WAV output and with the FLAC encode. It also measures the CTDB checksums of one minute of audio, the CTDB check of three tracks at all 11761 shifts, the `.cdg` files of one minute, and a disc image of one minute.
+`ripper_engine_bench` measures the time format, the gap plan of 99 tracks, the WAV writer (10 s of audio), and the rip of 10 s from the emulated disc, with WAV output and with the FLAC encode. It also measures the `.cdg` files of one minute and a disc image of one minute. Core measures the CTDB checksums.

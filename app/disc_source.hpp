@@ -29,7 +29,7 @@ struct LoadedDisc {
     DiscInfo disc;                               ///< The disc facts.
     std::vector<net::ReleaseInfo> releases;      ///< The MusicBrainz releases, best match first.
     std::optional<AccurateRipData> accuraterip;  ///< The AccurateRip data, when the download worked.
-    std::optional<CtdbData> ctdb;                ///< The CTDB data, when the lookup worked.
+    std::optional<cd::CtdbData> ctdb;            ///< The CTDB data, when the lookup worked.
     bool c2{false};                              ///< True when the drive gives C2 error pointers.
     std::vector<std::string> notes;              ///< Problems that did not stop the read, for the status bar.
 };

@@ -4,7 +4,7 @@
 // Benchmarks of the rip engine: the WAV writer, the gap plan, the rip of an album from an emulated
 // disc (the rip itself, the routing into the files and the CRCs), and the rip with the FLAC encode.
 // The track table formats the time of each row on each repaint, so the formatting is measured too.
-// The CTDB checksums, the CD+G rip and the disc image rip are measured on one minute of an emulated disc.
+// The CD+G rip and the disc image rip are measured on one minute of an emulated disc.
 
 #include <benchmark/benchmark.h>
 
@@ -13,7 +13,6 @@
 #include <system_error>
 #include <vector>
 
-#include "deckcast/ripper/ctdb.hpp"
 #include "deckcast/ripper/disc_image.hpp"
 #include "deckcast/ripper/gap_plan.hpp"
 #include "deckcast/ripper/karaoke.hpp"
@@ -136,45 +135,6 @@ dc::cd::Toc minute_toc(bool audio) {
     toc.leadout = kMinute;
     return toc;
 }
-
-/// Measures the CTDB checksums of one minute of audio, added in blocks of 26 sectors as a rip does.
-void BM_CtdbAccumulateMinute(benchmark::State& state) {
-    const auto toc = minute_toc(true);
-    std::vector<std::uint8_t> block(26 * 2352);
-    for (std::size_t i = 0; i < block.size(); ++i) {
-        block[i] = static_cast<std::uint8_t>(i * 7U);
-    }
-    for (auto _ : state) {
-        ripper::CtdbAccumulator acc(toc);
-        while (!acc.complete()) {
-            acc.add(block);
-        }
-        benchmark::DoNotOptimize(acc.complete());
-    }
-    state.SetBytesProcessed(static_cast<std::int64_t>(state.iterations()) * kMinute * 2352);
-}
-BENCHMARK(BM_CtdbAccumulateMinute)->Unit(benchmark::kMillisecond);
-
-/// Measures the CTDB check of three tracks: the checksum at each of the 11761 shifts of each track.
-void BM_CtdbMatchThreeTracks(benchmark::State& state) {
-    const auto toc = minute_toc(true);
-    ripper::CtdbAccumulator acc(toc);
-    std::vector<std::uint8_t> block(26 * 2352, 3);
-    while (!acc.complete()) {
-        acc.add(block);
-    }
-    ripper::CtdbData data;
-    data.found = true;
-    ripper::CtdbEntry entry;
-    entry.toc = "x";
-    entry.confidence = 1;
-    entry.track_crcs = {1, 2, 3};
-    data.entries = {entry};
-    for (auto _ : state) {
-        benchmark::DoNotOptimize(acc.match(data));
-    }
-}
-BENCHMARK(BM_CtdbMatchThreeTracks)->Unit(benchmark::kMillisecond);
 
 /// Measures the .cdg files of one minute of an emulated CD+G disc: the reads, the decode and the writes.
 void BM_RipCdgMinute(benchmark::State& state) {
