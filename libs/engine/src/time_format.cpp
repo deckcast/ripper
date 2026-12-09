@@ -40,4 +40,27 @@ std::string format_size(std::uint64_t bytes) {
     return buffer.data();
 }
 
+/// Converts the day number to a civil date with the proleptic Gregorian calendar (the algorithm of
+/// Howard Hinnant's "chrono-compatible low-level date algorithms"), then prints it.
+std::string format_date_utc(std::int64_t ms_since_1970) {
+    constexpr std::int64_t kMsPerDay = 86'400'000;
+    std::int64_t days = ms_since_1970 / kMsPerDay;
+    if (ms_since_1970 % kMsPerDay < 0) {
+        --days;
+    }
+    const std::int64_t z = days + 719'468;
+    const std::int64_t era = (z >= 0 ? z : z - 146'096) / 146'097;
+    const std::int64_t doe = z - era * 146'097;
+    const std::int64_t yoe = (doe - doe / 1'460 + doe / 36'524 - doe / 146'096) / 365;
+    const std::int64_t doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    const std::int64_t mp = (5 * doy + 2) / 153;
+    const std::int64_t day = doy - (153 * mp + 2) / 5 + 1;
+    const std::int64_t month = mp < 10 ? mp + 3 : mp - 9;
+    const std::int64_t year = yoe + era * 400 + (month <= 2 ? 1 : 0);
+    std::array<char, 48> buffer{};
+    std::snprintf(buffer.data(), buffer.size(), "%04lld-%02lld-%02lld", static_cast<long long>(year),
+                  static_cast<long long>(month), static_cast<long long>(day));
+    return buffer.data();
+}
+
 }  // namespace dc::ripper

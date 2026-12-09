@@ -3,7 +3,7 @@
 
 add_library(ripper_app STATIC app_settings.cpp disc_source.cpp main_window.cpp)
 target_include_directories(ripper_app PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(ripper_app PUBLIC deckcast::ripper_engine deckcast::ui deckcast::net)
+target_link_libraries(ripper_app PUBLIC deckcast::ripper_engine deckcast::ripper_catalog deckcast::ui deckcast::net)
 dc_set_warnings(ripper_app)
 
 add_executable(deckcast-ripper WIN32 main.cpp)

@@ -10,6 +10,7 @@
 #include <deckcast/ripper/accuraterip_db.hpp>
 #include <deckcast/ripper/album.hpp>
 #include <deckcast/ripper/disc.hpp>
+#include <deckcast/ripper/rip_catalog.hpp>
 #include <deckcast/ripper/rip_session.hpp>
 #include <deckcast/ripper/time_format.hpp>
 #include <deckcast/ripper/version.hpp>
@@ -86,6 +87,29 @@ void print_info(const ripper::DiscInfo& disc, const ripper::AlbumMetadata& album
                         r.country.c_str(), r.label.c_str(), r.score * 100.0);
         }
     }
+}
+
+/// Adds the files of the rip to the shared library and records the rip. Gives false when that failed.
+bool add_to_library(const ripper::DiscInfo& disc, const ripper::AlbumMetadata& album,
+                    const ripper::RipSettings& settings, const ripper::RipReport& report, bool quiet) {
+    auto catalog = ripper::RipCatalog::open_shared();
+    if (!catalog.ok()) {
+        note("Library: cannot open the shared database: " + catalog.error().message);
+        return false;
+    }
+    auto added = catalog.value()->add_rip(ripper::make_rip_record(disc, album, settings, report, 0));
+    if (!added.ok()) {
+        note("Library: " + added.error().message);
+        return false;
+    }
+    for (const auto& n : added.value().notes) {
+        note("Library: " + n);
+    }
+    if (!quiet) {
+        note("Library: " + std::to_string(added.value().added) + " new, " + std::to_string(added.value().updated) +
+             " updated, in " + catalog.value()->name());
+    }
+    return added.value().notes.empty();
 }
 
 /// Reads the disc, gets the album data and the AccurateRip data, and rips or writes the facts.
@@ -193,7 +217,11 @@ int run(const ripper::cli::Options& o) {
     if (!report.value().log.empty()) {
         std::printf("%s\n", report.value().log.string().c_str());
     }
-    return report.value().ok() ? 0 : 2;
+    bool library_ok = true;
+    if (o.library) {
+        library_ok = add_to_library(disc.value(), album, settings, report.value(), o.quiet);
+    }
+    return report.value().ok() && library_ok ? 0 : 2;
 }
 
 }  // namespace

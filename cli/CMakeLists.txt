@@ -3,7 +3,7 @@
 
 add_library(ripper_cli_options STATIC options.cpp)
 target_include_directories(ripper_cli_options PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(ripper_cli_options PUBLIC deckcast::ripper_engine)
+target_link_libraries(ripper_cli_options PUBLIC deckcast::ripper_engine deckcast::ripper_catalog)
 dc_set_warnings(ripper_cli_options)
 
 add_executable(deckcast-ripper-cli main.cpp)

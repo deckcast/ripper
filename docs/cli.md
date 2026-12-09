@@ -25,6 +25,7 @@ Run `deckcast-ripper-cli help` for the full list. The most important options are
 | `--offset N` | The read offset correction of the drive, in samples. Find the value of your drive in the AccurateRip drive offset list |
 | `--tracks LIST` | The tracks to rip, for example `1,3-5` |
 | `--release N` | The MusicBrainz release to use, as `info` numbers them |
+| `--no-library` | Do not add the files to the shared DeckCast library. See [library.md](library.md) |
 
 Ctrl+C stops the rip at the next block. The files of the track that was ripping are removed.
 
@@ -34,7 +35,7 @@ Ctrl+C stops the rip at the next block. The files of the track that was ripping 
 | --- | --- |
 | 0 | All tracks are secure. Each track is accurate, or the disc is not in the AccurateRip database |
 | 1 | An error stopped the program. The message tells why |
-| 2 | The rip is complete, but a track has suspicious sectors, is not accurate, or did not encode. Read the log |
+| 2 | The rip is complete, but a track has suspicious sectors, is not accurate, or did not encode. Or the library step failed. Read the log and the messages |
 
 ## Test a real drive
 

@@ -23,6 +23,7 @@ struct AppSettings {
     GapMode gap_mode{GapMode::append_to_previous};  ///< The gap mode.
     int read_offset{0};                             ///< The read offset correction of the drive, in samples.
     bool online{true};                              ///< Ask MusicBrainz and AccurateRip.
+    bool add_to_library{true};                      ///< Add the files of a rip to the shared library.
 };
 
 /// Gives the settings file: "settings.json" in the folder of the program settings of the user

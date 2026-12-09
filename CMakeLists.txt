@@ -25,6 +25,12 @@ set(DC_BUILD_TESTS OFF)
 set(DC_BUILD_BENCHMARKS OFF)
 set(DC_BUILD_EXAMPLES OFF)
 set(DC_BUILD_UI ${RIPPER_BUILD_APP})
+# Only the core libraries that Ripper uses. CMake adds the libraries that they need (dc_library adds
+# dc_db and dc_tags). Thus Ripper does not need the third-party libraries of the other core libraries.
+set(DC_LIBRARIES "cd;media;net;library")
+if(RIPPER_BUILD_APP)
+  list(APPEND DC_LIBRARIES ui)
+endif()
 # The engine needs dc_media (FFmpeg) for the encode and dc_net (libcurl) for the online data.
 set(DC_WITH_FFMPEG ON)
 set(DC_WITH_NET ON)
@@ -39,11 +45,15 @@ if(RIPPER_BUILD_TESTS)
   include(GoogleTest)
 endif()
 
-# The emulated disc of the core tests: the tests and the benchmarks of the engine use it.
+# The emulated disc of the core tests and the test folder of the engine tests: the tests and the
+# benchmarks of the Ripper libraries use them.
 add_library(ripper_test_support INTERFACE)
-target_include_directories(ripper_test_support INTERFACE "${PROJECT_SOURCE_DIR}/external/core/libs/cd/tests")
+target_include_directories(ripper_test_support INTERFACE
+  "${PROJECT_SOURCE_DIR}/external/core/libs/cd/tests"
+  "${PROJECT_SOURCE_DIR}/libs/engine/tests")
 
 add_subdirectory(libs/engine)
+add_subdirectory(libs/catalog)
 add_subdirectory(cli)
 if(RIPPER_BUILD_APP)
   add_subdirectory(app)

@@ -19,4 +19,8 @@ inline constexpr std::int64_t kSectorsPerSecond = 75;
 /// Formats a size in bytes for people, for example "41.2 MB". It uses units of 1000 bytes.
 [[nodiscard]] std::string format_size(std::uint64_t bytes);
 
+/// Formats a time in milliseconds since 1970 as the UTC date "YYYY-MM-DD", for example the date of a
+/// recorded rip.
+[[nodiscard]] std::string format_date_utc(std::int64_t ms_since_1970);
+
 }  // namespace dc::ripper

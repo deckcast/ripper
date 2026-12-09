@@ -31,6 +31,7 @@ struct Options {
     RipSettings settings;           ///< The rip settings.
     bool musicbrainz{true};         ///< Look up the album at MusicBrainz.
     bool accuraterip{true};         ///< Get the AccurateRip database file.
+    bool library{true};             ///< Add the files to the library and record the rip in the shared database.
     int release{0};                 ///< The MusicBrainz release to use, from 0, in the order of the match.
     std::optional<int> read_speed;  ///< The read speed in kB/s, or nothing for the drive default.
     bool quiet{false};              ///< Write no progress.

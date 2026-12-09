@@ -95,6 +95,7 @@ AppSettings load_settings(const std::filesystem::path& file) {
         s.read_offset = static_cast<int>(offset);
     }
     s.online = v.get_bool("online", true);
+    s.add_to_library = v.get_bool("add_to_library", true);
     return s;
 }
 
@@ -110,6 +111,7 @@ void save_settings(const AppSettings& settings, const std::filesystem::path& fil
     }
     v.set("read_offset", settings.read_offset);
     v.set("online", settings.online);
+    v.set("add_to_library", settings.add_to_library);
     std::error_code ec;
     std::filesystem::create_directories(file.parent_path(), ec);
     (void)v.save(file);

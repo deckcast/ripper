@@ -90,12 +90,13 @@ public:
 
 /// Builds the widgets, lists the drives and reads the first disc.
 MainWindow::MainWindow(ui::Root& root, Poster post, std::unique_ptr<DiscSource> source, AppSettings settings,
-                       std::filesystem::path settings_path)
+                       std::filesystem::path settings_path, CatalogOpener open_catalog)
     : root_(root),
       post_(std::move(post)),
       source_(std::move(source)),
       settings_(std::move(settings)),
       settings_path_(std::move(settings_path)),
+      open_catalog_(std::move(open_catalog)),
       model_(std::make_shared<TrackModel>()) {
     build();
     drives_ = source_->drives();
@@ -169,6 +170,7 @@ void MainWindow::build() {
 
     table_ = &page.emplace<ui::Table>(track_columns(), model_, ui::SelectionMode::single);
     table_->set_flex(1);
+    table_->set_grid_lines(ui::GridLines::both);
     table_->on_selection_change([this] { show_selected_track(); });
 
     auto& track_row = page.emplace<ui::Stack>(ui::Axis::horizontal, 10.0f);
@@ -217,6 +219,10 @@ void MainWindow::build() {
     offset_->set_fixed_size({70, 0});
     output_dir_ = &rip_row.emplace<ui::TextField>(path_to_utf8(settings_.output_dir), "Output folder");
     output_dir_->set_flex(1);
+    if (open_catalog_) {
+        library_box_ = &rip_row.emplace<ui::CheckBox>("Add to library", settings_.add_to_library);
+        library_box_->on_change([this](bool on) { settings_.add_to_library = on; });
+    }
     cancel_button_ = &rip_row.emplace<ui::Button>("Cancel");
     cancel_button_->on_click([this] { cancel(); });
     rip_button_ = &rip_row.emplace<ui::Button>("Start ripping", ui::ButtonKind::primary);
@@ -264,7 +270,11 @@ void MainWindow::read_disc() {
     progress_text_->set_text("Reading the disc...");
     run_worker([this, drive] {
         auto loaded = source_->load(drive, settings_.online);
-        post_([this, loaded = std::move(loaded)]() mutable { apply_loaded(std::move(loaded)); });
+        std::string earlier = loaded.ok() ? describe_earlier_rips(loaded.value().disc) : std::string{};
+        post_([this, loaded = std::move(loaded), earlier = std::move(earlier)]() mutable {
+            earlier_rips_ = std::move(earlier);
+            apply_loaded(std::move(loaded));
+        });
     });
 }
 
@@ -312,7 +322,7 @@ void MainWindow::apply_loaded(Result<LoadedDisc> loaded) {
     }
     status_->set_right(ar + (loaded_->c2 ? "   C2: yes" : "   C2: no"));
     if (loaded_->notes.empty()) {
-        show_notice(ui::NoticeKind::info, "", "");
+        show_notice(ui::NoticeKind::info, earlier_rips_.empty() ? "" : "This disc was ripped before", earlier_rips_);
     } else {
         std::string detail;
         for (const auto& n : loaded_->notes) {
@@ -404,6 +414,9 @@ void MainWindow::set_state(State state) {
     for (ui::Widget* w : std::initializer_list<ui::Widget*>{artist_, title_, date_, genre_, release_list_, format_,
                                                             gaps_, offset_, output_dir_}) {
         w->set_enabled(state == State::ready);
+    }
+    if (library_box_ != nullptr) {
+        library_box_->set_enabled(state == State::ready);
     }
     relayout();
 }
@@ -506,9 +519,17 @@ void MainWindow::start_rip() {
     };
 
     const auto drive = selected_drive();
-    run_worker([this, drive, settings = std::move(settings).value(), events, album = album_, disc = *loaded_] {
+    const bool library = settings_.add_to_library && open_catalog_;
+    run_worker([this, drive, settings = std::move(settings).value(), events, album = album_, disc = *loaded_, library] {
         auto report = source_->rip(drive, disc, album, settings, *events, &cancel_);
-        post_([this, report = std::move(report)]() mutable { apply_report(std::move(report)); });
+        std::optional<LibraryOutcome> outcome;
+        if (library && report.ok()) {
+            post_([this] { progress_text_->set_text("Adding to the library..."); });
+            outcome = add_to_library(disc.disc, album, settings, report.value());
+        }
+        post_([this, report = std::move(report), outcome = std::move(outcome)]() mutable {
+            apply_report(std::move(report), std::move(outcome));
+        });
     });
 }
 
@@ -521,9 +542,82 @@ void MainWindow::cancel() {
     }
 }
 
-/// Shows the status of each track and a notice with the result.
-void MainWindow::apply_report(Result<RipReport> report) {
+/// Opens a SQLite connection with no file, which is a private database in memory.
+Result<std::unique_ptr<RipCatalog>> memory_catalog() {
+    auto connection = db::Connection::open(db::Config{});
+    if (!connection.ok()) {
+        return connection.error();
+    }
+    return RipCatalog::open(std::move(connection).value());
+}
+
+/// Opens the catalog with the opener the first time, and keeps it for the next jobs.
+RipCatalog* MainWindow::catalog_on_worker(std::string& error) {
+    if (catalog_) {
+        return catalog_.get();
+    }
+    if (!open_catalog_) {
+        error = "There is no library in this mode.";
+        return nullptr;
+    }
+    auto opened = open_catalog_();
+    if (!opened.ok()) {
+        error = "Cannot open the shared database: " + opened.error().message;
+        return nullptr;
+    }
+    catalog_ = std::move(opened).value();
+    return catalog_.get();
+}
+
+/// Records the rip and makes the line of the notice.
+LibraryOutcome MainWindow::add_to_library(const DiscInfo& disc, const AlbumMetadata& album, const RipSettings& settings,
+                                          const RipReport& report) {
+    std::string error;
+    RipCatalog* catalog = catalog_on_worker(error);
+    if (catalog == nullptr) {
+        return {false, "Library: " + error};
+    }
+    auto added = catalog->add_rip(make_rip_record(disc, album, settings, report, 0));
+    if (!added.ok()) {
+        return {false, "Library: " + added.error().message};
+    }
+    const auto& a = added.value();
+    std::string text = "Library: " + std::to_string(a.added) + " new and " + std::to_string(a.updated) +
+                       " updated tracks in " + catalog->name() + ".";
+    for (const auto& n : a.notes) {
+        text += " " + n + ".";
+    }
+    return {a.notes.empty(), std::move(text)};
+}
+
+/// Gives "Ripped on DATE (N tracks, accurate)." for the newest rip, and the count of the others.
+std::string MainWindow::describe_earlier_rips(const DiscInfo& disc) {
+    if (!open_catalog_) {
+        return {};
+    }
+    std::string error;
+    RipCatalog* catalog = catalog_on_worker(error);
+    if (catalog == nullptr) {
+        return {};
+    }
+    auto rips = catalog->rips_of_disc(disc);
+    if (!rips.ok() || rips.value().empty()) {
+        return {};
+    }
+    const auto& newest = rips.value().front();
+    std::string text = "Last rip: " + format_date_utc(newest.ripped_at_ms) + ", " +
+                       std::to_string(newest.tracks.size()) + " tracks, " +
+                       (newest.ok ? "no problems" : "with problems") + ".";
+    if (rips.value().size() > 1) {
+        text += " " + std::to_string(rips.value().size() - 1) + " earlier rips.";
+    }
+    return text;
+}
+
+/// Shows the status of each track and a notice with the result of the rip and of the library step.
+void MainWindow::apply_report(Result<RipReport> report, std::optional<LibraryOutcome> library) {
     set_state(loaded_ ? State::ready : State::idle);
+    library_ = std::move(library);
     if (!report.ok()) {
         for (auto& [n, s] : track_status_) {
             if (s.rfind("Ripping", 0) == 0 || s == "Waiting") {
@@ -551,13 +645,19 @@ void MainWindow::apply_report(Result<RipReport> report) {
     progress_text_->set_text("Done");
     const auto folder =
         report_->tracks.empty() ? std::string{} : path_to_utf8(report_->tracks.front().output.parent_path());
-    if (report_->ok()) {
+    const std::string library_text = library_ ? " " + library_->text : std::string{};
+    const bool library_ok = !library_ || library_->ok;
+    if (report_->ok() && library_ok) {
         const bool checked = loaded_ && loaded_->accuraterip && loaded_->accuraterip->found;
         show_notice(ui::NoticeKind::success, checked ? "All tracks are accurate" : "All tracks are secure",
-                    (checked ? "" : "The disc is not in the AccurateRip database. ") + std::string("Files: ") + folder);
+                    (checked ? "" : "The disc is not in the AccurateRip database. ") + std::string("Files: ") + folder +
+                        "." + library_text);
+    } else if (report_->ok()) {
+        show_notice(ui::NoticeKind::warning, "The rip is good, but the library step failed",
+                    "Files: " + folder + "." + library_text);
     } else {
         show_notice(ui::NoticeKind::warning, "The rip is complete, with problems",
-                    "Read the status of each track and the log. Files: " + folder);
+                    "Read the status of each track and the log. Files: " + folder + "." + library_text);
     }
 }
 

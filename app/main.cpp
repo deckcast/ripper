@@ -83,7 +83,7 @@ int screenshot(const Args& a) {
     };
     app::AppSettings settings;
     settings.output_dir = "~/Music";
-    app::MainWindow window(root, post, app::make_demo_source(0), settings, {});
+    app::MainWindow window(root, post, app::make_demo_source(0), settings, {}, app::memory_catalog);
     window.wait_for_worker();
     drain();
     window.show_sample_progress();
@@ -132,6 +132,7 @@ int main(int argc, char** argv) {
     auto source = a.demo ? app::make_demo_source(150) : app::make_drive_source();
     app::MainWindow main_window(
         window.root(), [&application](std::function<void()> fn) { application->post(std::move(fn)); },
-        std::move(source), app::load_settings(file), file);
+        std::move(source), app::load_settings(file), file,
+        a.demo ? app::CatalogOpener(app::memory_catalog) : app::CatalogOpener(dc::ripper::RipCatalog::open_shared));
     return application->run();
 }
