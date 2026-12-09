@@ -1,0 +1,276 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 The DeckCast authors
+
+#include "options.hpp"
+
+#include <charconv>
+#include <string_view>
+
+namespace dc::ripper::cli {
+
+namespace {
+
+/// Reads a whole decimal integer in a range.
+std::optional<int> to_int(std::string_view text, int low, int high) {
+    int value = 0;
+    const auto* end = text.data() + text.size();
+    const auto [ptr, ec] = std::from_chars(text.data(), end, value);
+    if (ec != std::errc{} || ptr != end || value < low || value > high) {
+        return std::nullopt;
+    }
+    return value;
+}
+
+/// Reads a list of track numbers and ranges, for example "1,3-5".
+std::optional<std::vector<int>> to_tracks(std::string_view text) {
+    std::vector<int> tracks;
+    while (!text.empty()) {
+        const auto comma = text.find(',');
+        const auto item = text.substr(0, comma);
+        const auto dash = item.find('-');
+        const auto first = to_int(item.substr(0, dash), 1, 99);
+        const auto last = dash == std::string_view::npos ? first : to_int(item.substr(dash + 1), 1, 99);
+        if (!first || !last || *last < *first) {
+            return std::nullopt;
+        }
+        for (int n = *first; n <= *last; ++n) {
+            tracks.push_back(n);
+        }
+        text = comma == std::string_view::npos ? std::string_view{} : text.substr(comma + 1);
+    }
+    return tracks;
+}
+
+/// Reads a format name: wav or a codec.
+std::optional<std::optional<media::Codec>> to_format(std::string_view name) {
+    if (name == "wav") {
+        return std::optional<media::Codec>{};
+    }
+    if (name == "flac") {
+        return media::Codec::flac;
+    }
+    if (name == "alac") {
+        return media::Codec::alac;
+    }
+    if (name == "mp3") {
+        return media::Codec::mp3;
+    }
+    if (name == "aac") {
+        return media::Codec::aac;
+    }
+    if (name == "opus") {
+        return media::Codec::opus;
+    }
+    if (name == "vorbis" || name == "ogg") {
+        return media::Codec::vorbis;
+    }
+    return std::nullopt;
+}
+
+}  // namespace
+
+/// Writes the commands and the options.
+std::string usage() {
+    return "Usage: deckcast-ripper-cli <command> [options]\n"
+           "\n"
+           "Commands:\n"
+           "  rip            Rip the disc (the default when options are given)\n"
+           "  info           Show the disc: TOC, gaps, disc IDs, CD-TEXT and the album data\n"
+           "  drives         List the CD drives\n"
+           "  version        Show the version\n"
+           "  help           Show this text\n"
+           "\n"
+           "Options:\n"
+           "  --drive DEV          The drive, for example /dev/sr0 or D: (default: the first drive)\n"
+           "  --out DIR            The output folder (default: the current folder)\n"
+           "  --format F           flac (default), wav, alac, mp3, aac, opus or vorbis\n"
+           "  --level N            The compression level of the codec\n"
+           "  --bitrate N          The bit rate of lossy codecs, in kbit/s\n"
+           "  --pattern P          The file name pattern (default: {album_artist}/{album}/{track:2} {title})\n"
+           "  --gaps M             previous (default), leave-out or next\n"
+           "  --offset N           The read offset correction of the drive, in samples\n"
+           "  --tracks LIST        The tracks to rip, for example 1,3-5 (default: all)\n"
+           "  --min-reads N        The equal reads that each sector needs (default: 2)\n"
+           "  --max-reads N        The most reads of a sector (default: 16)\n"
+           "  --no-c2              Do not use the C2 error pointers of the drive\n"
+           "  --speed N            The read speed in kB/s (176 is 1x)\n"
+           "  --release N          Use the Nth MusicBrainz release, from 1 (default: the best match)\n"
+           "  --no-musicbrainz     Do not look up the album at MusicBrainz\n"
+           "  --no-accuraterip     Do not get the AccurateRip database\n"
+           "  --keep-wav           Keep the WAV files after the encode\n"
+           "  --overwrite          Replace files that exist\n"
+           "  --no-cue             Do not write a CUE sheet\n"
+           "  --no-log             Do not write a rip log\n"
+           "  --quiet              Do not show the progress\n"
+           "\n"
+           "Exit status: 0 when all tracks are secure and accurate (or the disc is not in AccurateRip),\n"
+           "2 when the rip ended with problems, and 1 for an error.\n";
+}
+
+/// Reads the command, then each option and its value.
+Result<Options> parse_options(const std::vector<std::string>& args) {
+    Options o;
+    o.settings.output_dir = ".";
+    std::size_t i = 0;
+    if (!args.empty() && !args[0].starts_with("-")) {
+        const auto& c = args[0];
+        if (c == "rip") {
+            o.command = Command::rip;
+        } else if (c == "info") {
+            o.command = Command::info;
+        } else if (c == "drives") {
+            o.command = Command::list_drives;
+        } else if (c == "version") {
+            o.command = Command::version;
+        } else if (c == "help") {
+            o.command = Command::help;
+        } else {
+            return fail(ErrorCode::invalid_argument, "Unknown command: " + c);
+        }
+        i = 1;
+    } else if (!args.empty()) {
+        o.command = Command::rip;
+    }
+
+    auto value = [&](const std::string& name) -> Result<std::string> {
+        if (i + 1 >= args.size()) {
+            return fail(ErrorCode::invalid_argument, name + " needs a value");
+        }
+        return args[++i];
+    };
+    auto number = [&](const std::string& name, int low, int high) -> Result<int> {
+        auto text = value(name);
+        if (!text.ok()) {
+            return text.error();
+        }
+        const auto n = to_int(text.value(), low, high);
+        if (!n) {
+            return fail(ErrorCode::invalid_argument,
+                        name + " needs a number from " + std::to_string(low) + " to " + std::to_string(high));
+        }
+        return *n;
+    };
+
+    for (; i < args.size(); ++i) {
+        const std::string& a = args[i];
+        if (a == "--help" || a == "-h") {
+            o.command = Command::help;
+        } else if (a == "--version") {
+            o.command = Command::version;
+        } else if (a == "--drive") {
+            auto v = value(a);
+            if (!v.ok()) {
+                return v.error();
+            }
+            o.drive = v.value();
+        } else if (a == "--out") {
+            auto v = value(a);
+            if (!v.ok()) {
+                return v.error();
+            }
+            o.settings.output_dir = v.value();
+        } else if (a == "--format") {
+            auto v = value(a);
+            if (!v.ok()) {
+                return v.error();
+            }
+            const auto f = to_format(v.value());
+            if (!f) {
+                return fail(ErrorCode::invalid_argument, "Unknown format: " + v.value());
+            }
+            o.settings.codec = *f;
+        } else if (a == "--level") {
+            auto n = number(a, 0, 12);
+            if (!n.ok()) {
+                return n.error();
+            }
+            o.settings.compression_level = n.value();
+        } else if (a == "--bitrate") {
+            auto n = number(a, 8, 640);
+            if (!n.ok()) {
+                return n.error();
+            }
+            o.settings.bit_rate = std::int64_t{n.value()} * 1000;
+        } else if (a == "--pattern") {
+            auto v = value(a);
+            if (!v.ok()) {
+                return v.error();
+            }
+            o.settings.name_pattern = v.value();
+        } else if (a == "--gaps") {
+            auto v = value(a);
+            if (!v.ok()) {
+                return v.error();
+            }
+            const auto m = parse_gap_mode(v.value());
+            if (!m) {
+                return fail(ErrorCode::invalid_argument, "Unknown gap mode: " + v.value());
+            }
+            o.settings.gap_mode = *m;
+        } else if (a == "--offset") {
+            auto n = number(a, -5880, 5880);
+            if (!n.ok()) {
+                return n.error();
+            }
+            o.settings.rip.read_offset = n.value();
+        } else if (a == "--tracks") {
+            auto v = value(a);
+            if (!v.ok()) {
+                return v.error();
+            }
+            const auto t = to_tracks(v.value());
+            if (!t || t->empty()) {
+                return fail(ErrorCode::invalid_argument, "Bad track list: " + v.value());
+            }
+            o.settings.tracks = *t;
+        } else if (a == "--min-reads") {
+            auto n = number(a, 1, 16);
+            if (!n.ok()) {
+                return n.error();
+            }
+            o.settings.rip.min_reads = n.value();
+        } else if (a == "--max-reads") {
+            auto n = number(a, 1, 99);
+            if (!n.ok()) {
+                return n.error();
+            }
+            o.settings.rip.max_reads = n.value();
+        } else if (a == "--speed") {
+            auto n = number(a, 176, 65535);
+            if (!n.ok()) {
+                return n.error();
+            }
+            o.read_speed = n.value();
+        } else if (a == "--release") {
+            auto n = number(a, 1, 100);
+            if (!n.ok()) {
+                return n.error();
+            }
+            o.release = n.value() - 1;
+        } else if (a == "--no-c2") {
+            o.settings.rip.use_c2 = false;
+        } else if (a == "--no-musicbrainz") {
+            o.musicbrainz = false;
+        } else if (a == "--no-accuraterip") {
+            o.accuraterip = false;
+        } else if (a == "--keep-wav") {
+            o.settings.keep_wav = true;
+        } else if (a == "--overwrite") {
+            o.settings.overwrite = true;
+        } else if (a == "--no-cue") {
+            o.settings.write_cue = false;
+        } else if (a == "--no-log") {
+            o.settings.write_log = false;
+        } else if (a == "--quiet" || a == "-q") {
+            o.quiet = true;
+        } else {
+            return fail(ErrorCode::invalid_argument, "Unknown option: " + a);
+        }
+    }
+    if (o.settings.rip.max_reads < o.settings.rip.min_reads) {
+        return fail(ErrorCode::invalid_argument, "--max-reads must be at least --min-reads");
+    }
+    return o;
+}
+
+}  // namespace dc::ripper::cli

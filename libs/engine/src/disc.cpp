@@ -115,4 +115,10 @@ Result<DiscInfo> read_disc(cd::Drive& drive, const cd::ScanOptions& scan, const 
     return info;
 }
 
+/// Sends one READ CD with C2 pointers and checks that it succeeds.
+bool drive_has_c2(cd::Drive& drive, std::int32_t lba) {
+    std::vector<std::uint8_t> buffer(cd::read_cd_sector_size(cd::C2Mode::pointers, cd::SubchannelMode::none));
+    return drive.read_audio(lba, 1, cd::C2Mode::pointers, cd::SubchannelMode::none, buffer).ok();
+}
+
 }  // namespace dc::ripper

@@ -14,4 +14,8 @@ namespace dc::ripper {
 /// The rip log and the window title use it.
 [[nodiscard]] std::string_view program_name() noexcept;
 
+/// Gives the User-Agent of the HTTP requests, which MusicBrainz requires:
+/// "DeckCast-Ripper/<version> ( https://github.com/deckcast/ripper )".
+[[nodiscard]] std::string_view user_agent() noexcept;
+
 }  // namespace dc::ripper

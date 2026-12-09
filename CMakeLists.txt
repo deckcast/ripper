@@ -44,6 +44,7 @@ add_library(ripper_test_support INTERFACE)
 target_include_directories(ripper_test_support INTERFACE "${PROJECT_SOURCE_DIR}/external/core/libs/cd/tests")
 
 add_subdirectory(libs/engine)
+add_subdirectory(cli)
 if(RIPPER_BUILD_APP)
   add_subdirectory(app)
 endif()

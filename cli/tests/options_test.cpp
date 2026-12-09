@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 The DeckCast authors
+
+#include <gtest/gtest.h>
+
+#include "options.hpp"
+
+namespace dc::ripper::cli {
+namespace {
+
+/// Checks the commands and the default command.
+TEST(CliOptions, Commands) {
+    EXPECT_EQ(parse_options({}).value().command, Command::help);
+    EXPECT_EQ(parse_options({"info"}).value().command, Command::info);
+    EXPECT_EQ(parse_options({"drives"}).value().command, Command::list_drives);
+    EXPECT_EQ(parse_options({"--out", "x"}).value().command, Command::rip);
+    EXPECT_EQ(parse_options({"rip", "--version"}).value().command, Command::version);
+    EXPECT_EQ(parse_options({"burn"}).error().code, ErrorCode::invalid_argument);
+}
+
+/// Checks that each rip option sets its setting.
+TEST(CliOptions, RipSettings) {
+    auto o = parse_options({"rip",         "--drive",     "/dev/sr1",
+                            "--out",       "/music",      "--format",
+                            "wav",         "--gaps",      "next",
+                            "--offset",    "-24",         "--tracks",
+                            "1,3-5",       "--min-reads", "3",
+                            "--max-reads", "20",          "--no-c2",
+                            "--release",   "2",           "--no-musicbrainz",
+                            "--keep-wav",  "--overwrite", "--speed",
+                            "1764",        "--pattern",   "{album}/{track:2}"});
+    ASSERT_TRUE(o.ok()) << o.error().message;
+    const auto& v = o.value();
+    EXPECT_EQ(v.drive, "/dev/sr1");
+    EXPECT_EQ(v.settings.output_dir, "/music");
+    EXPECT_FALSE(v.settings.codec.has_value());
+    EXPECT_EQ(v.settings.gap_mode, GapMode::append_to_next);
+    EXPECT_EQ(v.settings.rip.read_offset, -24);
+    EXPECT_EQ(v.settings.tracks, (std::vector<int>{1, 3, 4, 5}));
+    EXPECT_EQ(v.settings.rip.min_reads, 3);
+    EXPECT_EQ(v.settings.rip.max_reads, 20);
+    EXPECT_FALSE(v.settings.rip.use_c2);
+    EXPECT_EQ(v.release, 1);
+    EXPECT_FALSE(v.musicbrainz);
+    EXPECT_TRUE(v.settings.keep_wav);
+    EXPECT_TRUE(v.settings.overwrite);
+    EXPECT_EQ(v.read_speed, 1764);
+    EXPECT_EQ(v.settings.name_pattern, "{album}/{track:2}");
+}
+
+/// Checks the codecs and the defaults.
+TEST(CliOptions, FormatsAndDefaults) {
+    auto o = parse_options({"rip"});
+    ASSERT_TRUE(o.ok());
+    EXPECT_EQ(o.value().settings.codec, media::Codec::flac);
+    EXPECT_EQ(o.value().settings.gap_mode, GapMode::append_to_previous);
+    EXPECT_EQ(parse_options({"--format", "mp3", "--bitrate", "320"}).value().settings.bit_rate, 320000);
+    EXPECT_EQ(parse_options({"--format", "ogg"}).value().settings.codec, media::Codec::vorbis);
+}
+
+/// Checks that bad values give a message that names the option.
+TEST(CliOptions, BadValues) {
+    EXPECT_NE(parse_options({"--offset", "x"}).error().message.find("--offset"), std::string::npos);
+    EXPECT_NE(parse_options({"--offset", "9000"}).error().message.find("--offset"), std::string::npos);
+    EXPECT_NE(parse_options({"--tracks", "5-3"}).error().message.find("5-3"), std::string::npos);
+    EXPECT_NE(parse_options({"--format", "wma"}).error().message.find("wma"), std::string::npos);
+    EXPECT_NE(parse_options({"--drive"}).error().message.find("--drive"), std::string::npos);
+    EXPECT_NE(parse_options({"--gaps", "x"}).error().message.find("gap"), std::string::npos);
+    EXPECT_FALSE(parse_options({"--min-reads", "5", "--max-reads", "3"}).ok());
+    EXPECT_FALSE(parse_options({"--bogus"}).ok());
+}
+
+}  // namespace
+}  // namespace dc::ripper::cli

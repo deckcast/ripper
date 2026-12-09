@@ -68,11 +68,12 @@ jobs:
         with:
           submodules: recursive
       - name: Check format
-        run: find libs app -name '*.cpp' -o -name '*.hpp' | xargs clang-format --dry-run --Werror
+        run: find libs app cli -name '*.cpp' -o -name '*.hpp' | xargs clang-format --dry-run --Werror
       - name: Check doc summaries
         run: |
           python3 -I external/core/tools/check_doc_summaries.py libs
           python3 -I external/core/tools/check_doc_summaries.py app
+          python3 -I external/core/tools/check_doc_summaries.py cli
 
   build:
     name: ${{ matrix.preset }}

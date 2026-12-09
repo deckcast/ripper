@@ -85,6 +85,43 @@ AlbumMetadata album_from_release(const net::ReleaseInfo& release, int medium, in
     return album;
 }
 
+/// Uses the first source that has data, then adds the facts of the disc.
+AlbumMetadata choose_album(const DiscInfo& disc, const std::vector<net::ReleaseInfo>& releases, int release_index) {
+    const int first = disc.first_audio_track();
+    const int count = disc.audio_track_count();
+    AlbumMetadata album;
+    if (release_index >= 0 && static_cast<std::size_t>(release_index) < releases.size()) {
+        album = album_from_release(releases[static_cast<std::size_t>(release_index)], -1, first);
+    } else if (disc.cd_text) {
+        album = album_from_cd_text(*disc.cd_text, first, count);
+    } else {
+        album = empty_album(first, count);
+    }
+    // A release can have fewer tracks than the disc, for example with a data track. Add the missing numbers.
+    for (int n = first; n < first + count; ++n) {
+        if (album.track(n) == nullptr) {
+            TrackMetadata t;
+            t.number = n;
+            album.tracks.push_back(t);
+        }
+    }
+    std::sort(album.tracks.begin(), album.tracks.end(),
+              [](const auto& a, const auto& b) { return a.number < b.number; });
+    if (album.disc_id.empty()) {
+        album.disc_id = disc.musicbrainz_id;
+    }
+    if (album.barcode.empty()) {
+        album.barcode = disc.mcn;
+    }
+    for (auto& t : album.tracks) {
+        const int index = t.number - first;
+        if (t.isrc.empty() && index >= 0 && static_cast<std::size_t>(index) < disc.isrcs.size()) {
+            t.isrc = disc.isrcs[static_cast<std::size_t>(index)];
+        }
+    }
+    return album;
+}
+
 /// Adds each tag that has a value.
 std::vector<std::pair<std::string, std::string>> track_tags(const AlbumMetadata& album, int number, int track_total) {
     std::vector<std::pair<std::string, std::string>> tags;

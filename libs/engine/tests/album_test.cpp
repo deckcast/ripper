@@ -108,3 +108,51 @@ TEST(Album, EmptyValuesGiveNoTags) {
 
 }  // namespace
 }  // namespace dc::ripper
+
+namespace dc::ripper {
+namespace {
+
+/// Checks that choose_album uses the release, then CD-TEXT, then empty titles, and adds the disc facts.
+TEST(Album, ChooseAlbumFallsBack) {
+    cd::Toc toc;
+    for (int i = 0; i < 2; ++i) {
+        cd::TocTrack t;
+        t.number = i + 1;
+        t.lba = i * 1000;
+        toc.tracks.push_back(t);
+    }
+    toc.leadout = 2000;
+    auto disc = identify_disc(toc, {}, std::nullopt).value();
+    disc.isrcs = {"", "USABC2600009"};
+    disc.mcn = "0000000000017";
+
+    const auto empty = choose_album(disc, {}, -1);
+    ASSERT_EQ(empty.tracks.size(), 2U);
+    EXPECT_EQ(empty.tracks[1].isrc, "USABC2600009");
+    EXPECT_EQ(empty.barcode, "0000000000017");
+    EXPECT_EQ(empty.disc_id, disc.musicbrainz_id);
+
+    cd::CdText text;
+    cd::CdTextBlock block;
+    block.album.title = "From CD-TEXT";
+    text.blocks.push_back(block);
+    disc.cd_text = text;
+    EXPECT_EQ(choose_album(disc, {}, -1).title, "From CD-TEXT");
+
+    net::ReleaseInfo release;
+    release.title = "From MusicBrainz";
+    net::MediumInfo m;
+    net::TrackInfo only;
+    only.title = "First";
+    m.tracks = {only};
+    release.media = {m};
+    const auto chosen = choose_album(disc, {release}, 0);
+    EXPECT_EQ(chosen.title, "From MusicBrainz");
+    ASSERT_EQ(chosen.tracks.size(), 2U);
+    EXPECT_EQ(chosen.tracks[0].title, "First");
+    EXPECT_EQ(chosen.tracks[1].number, 2);
+    EXPECT_EQ(choose_album(disc, {release}, 5).title, "From CD-TEXT");
+}
+
+}  // namespace
+}  // namespace dc::ripper

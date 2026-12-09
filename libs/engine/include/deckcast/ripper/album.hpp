@@ -9,6 +9,7 @@
 
 #include <deckcast/cd/cdtext.hpp>
 #include <deckcast/net/metadata.hpp>
+#include <deckcast/ripper/disc.hpp>
 
 #include <string>
 #include <utility>
@@ -53,6 +54,12 @@ struct AlbumMetadata {
 
 /// Makes an album with empty titles for the track numbers, for a disc that no source knows.
 [[nodiscard]] AlbumMetadata empty_album(int first_track, int track_count);
+
+/// Picks the album data of a disc: the release at release_index (in the order of the MusicBrainz
+/// match), else the CD-TEXT, else empty titles. The ISRCs and the disc ID of the disc fill the
+/// fields that the source does not have.
+[[nodiscard]] AlbumMetadata choose_album(const DiscInfo& disc, const std::vector<net::ReleaseInfo>& releases,
+                                         int release_index);
 
 /// Gives the tags of the file of a track, with the FFmpeg key names that dc_media writes: artist,
 /// album_artist, album, title, track ("3/12"), disc, date, genre, composer, and ISRC and the

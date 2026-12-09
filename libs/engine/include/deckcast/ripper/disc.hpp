@@ -60,4 +60,8 @@ struct DiscInfo {
 [[nodiscard]] Result<DiscInfo> read_disc(cd::Drive& drive, const cd::ScanOptions& scan = {},
                                          const cd::CopyProgress& progress = {});
 
+/// Tells if a drive gives C2 error pointers: it reads one sector at lba with C2 pointers. A drive
+/// that refuses the read does not give them.
+[[nodiscard]] bool drive_has_c2(cd::Drive& drive, std::int32_t lba = 0);
+
 }  // namespace dc::ripper
