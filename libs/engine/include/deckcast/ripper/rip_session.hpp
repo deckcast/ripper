@@ -50,6 +50,12 @@ struct RipSettings {
     bool overwrite{false};                                  ///< Replace files that exist.
     std::size_t encode_threads{0};                          ///< The encode threads. 0 uses the hardware threads.
     std::string date;                                       ///< The date of the log. Empty uses the time now (UTC).
+    /// Gets the first npar rows of the CTDB repair data of an entry (see fetch_ctdb_parity()). When it
+    /// is set and a CTDB entry matches the rip with errors, the rip repairs the files before the encode.
+    std::function<Result<std::vector<std::uint8_t>>(const cd::CtdbEntry& entry, int npar)> ctdb_parity;
+    /// Make a CTDB submission of the rip (RipReport::ctdb_submission). Set it only when the user agrees.
+    bool ctdb_submit{false};
+    std::string ctdb_user_id;  ///< The CTDB identifier of the installation. Do not use personal data.
 };
 
 /// The result of one track.
@@ -71,6 +77,18 @@ struct TrackResult {
     [[nodiscard]] bool secure() const noexcept { return rip.suspicious.empty(); }
 };
 
+/// The CTDB repair of a rip.
+struct CtdbRepairReport {
+    std::int64_t entry_id{0};           ///< The entry that matches the rip with errors.
+    int confidence{0};                  ///< The confidence of the entry.
+    std::int32_t shift{0};              ///< The shift of the entry in samples.
+    int npar{0};                        ///< The rows of repair data that were used, or 0.
+    bool repaired{false};               ///< True when the files were repaired and have the checksum of the entry.
+    std::size_t words{0};               ///< The number of repaired 16-bit words.
+    std::vector<std::int32_t> sectors;  ///< The repaired sectors (LBA), in order.
+    std::string error;                  ///< Why there was no repair, or empty.
+};
+
 /// The result of a rip.
 struct RipReport {
     std::vector<TrackResult> tracks;  ///< The ripped tracks, in order.
@@ -82,6 +100,12 @@ struct RipReport {
     std::string cdg_error;            ///< Why the .cdg files failed, or empty.
     std::filesystem::path cover;  ///< The cover file in the folder of the rip, or empty when the album has no cover.
     std::string cover_error;      ///< Why the cover could not go into a file, or empty.
+    /// The CTDB repair, when an entry matched the rip with errors and RipSettings::ctdb_parity is set.
+    std::optional<CtdbRepairReport> ctdb_repair;
+    /// The CTDB submission with all 16 rows of repair data, for submit_ctdb(). Only when
+    /// RipSettings::ctdb_submit is true and the rip can go to CTDB (see rip_album()).
+    std::optional<cd::CtdbSubmission> ctdb_submission;
+    std::string ctdb_submit_note;  ///< Why there is no submission, or empty.
 
     /// Tells if all tracks are secure, encoded and, when a database has the disc, accurate in it, and
     /// the .cdg files (when there are any) have all graphics.
@@ -111,6 +135,17 @@ struct RipEvents {
 /// as "cover.jpg" or "cover.png". A cover that fails does not fail the rip: cover_error tells why.
 /// When ctdb has the disc and the rip has all audio tracks, each track is also checked against the
 /// CTDB track checksums, with the search for a different offset (see cd::CtdbAccumulator).
+///
+/// CTDB repair: when settings.ctdb_parity is set, the rip has all audio tracks and an entry of ctdb
+/// matches the rip with errors, the encodes wait until all tracks are ripped. The rip gets 4, then
+/// 8, then 16 rows of the repair data of the entry. When the repair gives the checksum of the entry,
+/// it changes the words in the WAV files and calculates the CRCs, the AccurateRip result and the
+/// CTDB result again. Then the encodes start. The report and the log give the repaired sectors.
+///
+/// CTDB submission: when settings.ctdb_submit is true, ctdb has the lookup answer and the rip has
+/// all audio tracks, all secure and not repaired, the report gets a submission for submit_ctdb(). A
+/// rip that matches an entry with no errors confirms that entry. A rip that matches no entry is a
+/// new entry only when AccurateRip has the disc and all tracks are accurate in it.
 [[nodiscard]] Result<RipReport> rip_album(cd::SectorReader& reader, const DiscInfo& disc, const AlbumMetadata& album,
                                           const RipSettings& settings,
                                           const std::optional<AccurateRipData>& accuraterip,

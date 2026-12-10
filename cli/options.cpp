@@ -77,6 +77,8 @@ std::string usage() {
            "  rip            Rip the disc (the default when options are given)\n"
            "  info           Show the disc: TOC, gaps, disc IDs, CD-TEXT and the album data\n"
            "  drives         List the CD drives\n"
+           "  offset         Find the read offset of the drive: the drive offset list, and a check with\n"
+           "                 the disc in the drive (a disc that AccurateRip has). Use two or more discs.\n"
            "  version        Show the version\n"
            "  help           Show this text\n"
            "\n"
@@ -88,7 +90,9 @@ std::string usage() {
            "  --bitrate N          The bit rate of lossy codecs, in kbit/s\n"
            "  --pattern P          The file name pattern (default: {album_artist}/{album}/{track:2} {title})\n"
            "  --gaps M             previous (default), leave-out or next\n"
-           "  --offset N           The read offset correction of the drive, in samples\n"
+           "  --offset N           The read offset correction of the drive, in samples (default: the\n"
+           "                       AccurateRip drive offset list, or 0 when the drive is not in it)\n"
+           "  --no-offset-list     Do not use the drive offset list (the offset is 0 without --offset)\n"
            "  --tracks LIST        The tracks to rip, for example 1,3-5 (default: all)\n"
            "  --min-reads N        The equal reads that each sector needs (default: 2)\n"
            "  --max-reads N        The most reads of a sector (default: 16)\n"
@@ -98,6 +102,9 @@ std::string usage() {
            "  --no-musicbrainz     Do not look up the album at MusicBrainz\n"
            "  --no-accuraterip     Do not get the AccurateRip database\n"
            "  --no-ctdb            Do not check the rip against the CUETools database (CTDB)\n"
+           "  --no-ctdb-repair     Do not repair the rip with the CTDB repair data\n"
+           "  --ctdb-submit        Send a good rip to CTDB (the checksums, the repair data, the drive name,\n"
+           "                       the artist and the title; no audio and no personal data)\n"
            "  --no-cdg             Do not write .cdg files for a CD+G disc\n"
            "  --image              Rip a disc image (BIN, CUE and SUB) and no track files\n"
            "  --no-sub             Do not write the SUB file (the sub-channel) of a disc image\n"
@@ -130,6 +137,8 @@ Result<Options> parse_options(const std::vector<std::string>& args) {
             o.command = Command::rip;
         } else if (c == "info") {
             o.command = Command::info;
+        } else if (c == "offset") {
+            o.command = Command::offset;
         } else if (c == "drives") {
             o.command = Command::list_drives;
         } else if (c == "version") {
@@ -225,6 +234,7 @@ Result<Options> parse_options(const std::vector<std::string>& args) {
                 return n.error();
             }
             o.settings.rip.read_offset = n.value();
+            o.offset_given = true;
         } else if (a == "--tracks") {
             auto v = value(a);
             if (!v.ok()) {
@@ -267,6 +277,12 @@ Result<Options> parse_options(const std::vector<std::string>& args) {
             o.accuraterip = false;
         } else if (a == "--no-ctdb") {
             o.ctdb = false;
+        } else if (a == "--no-ctdb-repair") {
+            o.ctdb_repair = false;
+        } else if (a == "--ctdb-submit") {
+            o.ctdb_submit = true;
+        } else if (a == "--no-offset-list") {
+            o.offset_list = false;
         } else if (a == "--no-cdg") {
             o.settings.write_cdg = false;
         } else if (a == "--image") {

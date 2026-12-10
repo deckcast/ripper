@@ -21,6 +21,7 @@ enum class Command {
     version,      ///< Write the version.
     list_drives,  ///< Write the CD drives.
     info,         ///< Write the facts of the disc and the album data.
+    offset,       ///< Find the read offset of the drive.
     rip,          ///< Rip the disc.
 };
 
@@ -30,13 +31,17 @@ inline constexpr const char* kSharedLibrary = "shared";
 /// The parsed command line.
 struct Options {
     Command command{Command::help};
-    std::string drive;       ///< The drive. Empty uses the first drive.
-    RipSettings settings;    ///< The rip settings.
-    bool musicbrainz{true};  ///< Look up the album at MusicBrainz.
-    bool accuraterip{true};  ///< Get the AccurateRip database file.
-    bool ctdb{true};         ///< Look up the disc in the CUETools database (CTDB).
-    bool image{false};       ///< Rip a disc image (BIN, CUE and SUB) and no track files.
-    bool image_sub{true};    ///< Write the SUB file of a disc image.
+    std::string drive;         ///< The drive. Empty uses the first drive.
+    RipSettings settings;      ///< The rip settings.
+    bool musicbrainz{true};    ///< Look up the album at MusicBrainz.
+    bool accuraterip{true};    ///< Get the AccurateRip database file.
+    bool ctdb{true};           ///< Look up the disc in the CUETools database (CTDB).
+    bool ctdb_repair{true};    ///< Repair a rip with the CTDB repair data when an entry matches with errors.
+    bool ctdb_submit{false};   ///< Send a good rip to CTDB.
+    bool offset_given{false};  ///< True when --offset sets the read offset; else the drive offset list gives it.
+    bool offset_list{true};    ///< Use the AccurateRip drive offset list when --offset is not given.
+    bool image{false};         ///< Rip a disc image (BIN, CUE and SUB) and no track files.
+    bool image_sub{true};      ///< Write the SUB file of a disc image.
     /// The database for the files and the rip record: nothing (the default) uses no database and writes
     /// the files only, kSharedLibrary uses the shared DeckCast library, and other text is a SQLite file.
     std::optional<std::string> database;
