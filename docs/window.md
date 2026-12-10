@@ -15,6 +15,10 @@
 
 The status bar shows the kind of the disc: Audio CD, CD+G, CD-i, Enhanced CD, Mixed-mode CD or Data CD. For a CD+G disc, the rip also writes a `.cdg` file next to each audio file. Turn on **Disc image** to rip a disc image (BIN, CUE and SUB) in place of track files. For a CD-i disc or a disc with no audio, **Disc image** is always on, and the button is **Rip disc image**. See [discs.md](discs.md).
 
+## About
+
+Click **About** in the header to show the About box. The About box shows the version, the source code URL, the full licence text and the third-party components with their versions, licences and notices. **Copy all notices** puts all the texts on the clipboard. See `external/core/docs/about.md`.
+
 ## Status of a track
 
 | Status | Meaning |
@@ -42,7 +46,7 @@ The program keeps the output folder, the format, the gap mode, the read offset, 
 | `--database-dialog` | With `--screenshot`: draws the database dialog in place of the rip |
 | `--dark` | Uses the dark theme |
 | `--screenshot FILE` | Draws the window with the demo disc during a rip into a PNG file, and stops. It needs no window system |
-| `--version` | Writes the version and stops |
+| `--version` | Writes the version, the source code URL, the licence and the third-party components, and stops |
 
 ## Code
 

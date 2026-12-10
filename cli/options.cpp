@@ -79,7 +79,8 @@ std::string usage() {
            "  drives         List the CD drives\n"
            "  offset         Find the read offset of the drive: the drive offset list, and a check with\n"
            "                 the disc in the drive (a disc that AccurateRip has). Use two or more discs.\n"
-           "  version        Show the version\n"
+           "  version        Show the version, the source code URL and the third-party components\n"
+           "  licenses       Show the full licence text and the notices of the third-party components\n"
            "  help           Show this text\n"
            "\n"
            "Options:\n"
@@ -143,6 +144,8 @@ Result<Options> parse_options(const std::vector<std::string>& args) {
             o.command = Command::list_drives;
         } else if (c == "version") {
             o.command = Command::version;
+        } else if (c == "licenses" || c == "licences") {
+            o.command = Command::licenses;
         } else if (c == "help") {
             o.command = Command::help;
         } else {
@@ -178,6 +181,8 @@ Result<Options> parse_options(const std::vector<std::string>& args) {
             o.command = Command::help;
         } else if (a == "--version") {
             o.command = Command::version;
+        } else if (a == "--licenses" || a == "--licences") {
+            o.command = Command::licenses;
         } else if (a == "--drive") {
             auto v = value(a);
             if (!v.ok()) {

@@ -16,6 +16,9 @@ TEST(CliOptions, Commands) {
     EXPECT_EQ(parse_options({"offset", "--drive", "/dev/sr1"}).value().command, Command::offset);
     EXPECT_EQ(parse_options({"--out", "x"}).value().command, Command::rip);
     EXPECT_EQ(parse_options({"rip", "--version"}).value().command, Command::version);
+    EXPECT_EQ(parse_options({"licenses"}).value().command, Command::licenses);
+    EXPECT_EQ(parse_options({"licences"}).value().command, Command::licenses);
+    EXPECT_EQ(parse_options({"--licenses"}).value().command, Command::licenses);
     EXPECT_EQ(parse_options({"burn"}).error().code, ErrorCode::invalid_argument);
 }
 

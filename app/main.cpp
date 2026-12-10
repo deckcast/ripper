@@ -8,7 +8,7 @@
 //   --screenshot FILE   Draw the window with the demo disc during a rip into a PNG file, and stop.
 //   --database-dialog   With --screenshot: draw the dialog "Connect to a database?" in place of the rip.
 //   --dark              Use the dark theme.
-//   --version           Write the version and stop.
+//   --version           Write the version, the repository, the licence and the components, and stop.
 
 #include <cstdio>
 #include <cstring>
@@ -26,6 +26,7 @@
 #include <deckcast/ui/ui.hpp>
 #include <deckcast/ui/window.hpp>
 
+#include "about_info.hpp"
 #include "app_settings.hpp"
 #include "disc_source.hpp"
 #include "main_window.hpp"
@@ -138,7 +139,7 @@ int screenshot(const Args& a) {
 int main(int argc, char** argv) {
     const Args a = parse_args(argc, argv);
     if (a.version) {
-        std::printf("%s\n", std::string(dc::ripper::program_name()).c_str());
+        std::printf("%s", dc::format_about(dc::ripper::about_info()).c_str());
         return 0;
     }
     if (!a.screenshot.empty()) {
@@ -165,5 +166,6 @@ int main(int argc, char** argv) {
         window.root(), [&application](std::function<void()> fn) { application->post(std::move(fn)); },
         std::move(source), app::load_settings(file), file, a.demo ? app::CatalogOpener(demo_catalog) : shared_opener(),
         true);
+    main_window.set_about(dc::ripper::about_info());
     return application->run();
 }

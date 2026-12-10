@@ -58,3 +58,20 @@ add_subdirectory(cli)
 if(RIPPER_BUILD_APP)
   add_subdirectory(app)
 endif()
+
+# The About data: the version, the repository, the licence text and the third-party components with their notices.
+# See external/core/docs/about.md.
+set(_ripper_about_targets deckcast-ripper-cli)
+if(RIPPER_BUILD_APP)
+  list(APPEND _ripper_about_targets deckcast-ripper)
+endif()
+foreach(_target IN LISTS _ripper_about_targets)
+  dc_add_about(${_target}
+    FUNCTION dc::ripper::about_info
+    PRODUCT "DeckCast Ripper"
+    VERSION ${PROJECT_VERSION}
+    DESCRIPTION "Secure audio CD ripper"
+    REPOSITORY https://github.com/deckcast/ripper
+    LICENSE GPL-3.0-or-later
+    LICENSE_FILE ${PROJECT_SOURCE_DIR}/LICENSE)
+endforeach()

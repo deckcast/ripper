@@ -8,6 +8,7 @@
 /// settings, the Rip button and the progress. The disc reads and the rip run on a worker thread;
 /// their results come back to the UI thread through the post function.
 
+#include <deckcast/base/about.hpp>
 #include <deckcast/ripper/album.hpp>
 #include <deckcast/ripper/rip_catalog.hpp>
 #include <deckcast/ripper/rip_session.hpp>
@@ -70,6 +71,12 @@ public:
 
     MainWindow(const MainWindow&) = delete;
     MainWindow& operator=(const MainWindow&) = delete;
+
+    /// Sets the data of the About box. The "About" button of the header shows it.
+    void set_about(dc::AboutInfo about) { about_ = std::move(about); }
+
+    /// Shows the About box: the version, the repository, the licence and the third-party components.
+    void show_about();
 
     /// Reads the disc in the selected drive again.
     void read_disc();
@@ -225,6 +232,7 @@ private:
     ui::Button* read_button_{nullptr};
     ui::Button* eject_button_{nullptr};
     ui::Button* database_button_{nullptr};
+    dc::AboutInfo about_;
     std::vector<ui::Notice*> notices_;
     ui::TextField* artist_{nullptr};
     ui::TextField* title_{nullptr};

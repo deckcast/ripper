@@ -5,6 +5,7 @@
 
 #include <deckcast/base/path.hpp>
 #include <deckcast/ripper/time_format.hpp>
+#include <deckcast/ripper/version.hpp>
 
 #include <algorithm>
 #include <array>
@@ -181,6 +182,9 @@ void MainWindow::build() {
     database_button_ = &header.emplace<ui::Button>("Database...");
     database_button_->on_click([this] { show_database_dialog(); });
     eject_button_ = &header.emplace<ui::Button>("Eject");
+    auto& about = header.emplace<ui::Button>("About");
+    about.set_tooltip("About DeckCast Ripper: version, source code and licences");
+    about.on_click([this] { show_about(); });
     eject_button_->on_click([this] {
         if (auto ok = source_->eject(selected_drive()); !ok.ok()) {
             show_notice(ui::NoticeKind::error, "The drive did not open", ok.error().message);
@@ -779,6 +783,16 @@ Result<std::unique_ptr<RipCatalog>> file_catalog(const std::filesystem::path& fi
         catalog.value()->set_name(path_to_utf8(file.filename()));
     }
     return catalog;
+}
+
+/// Shows the About box with the data of set_about.
+void MainWindow::show_about() {
+    dc::AboutInfo info = about_;
+    if (info.product.empty()) {
+        info.product = "DeckCast Ripper";
+        info.version = std::string(version());
+    }
+    ui::show_about(root_.context(), std::move(info));
 }
 
 /// Shows the dialog with the choices. Each button closes the dialog, then calls its action.

@@ -31,6 +31,7 @@
 #include <string>
 #include <vector>
 
+#include "about_info.hpp"
 #include "options.hpp"
 
 namespace {
@@ -493,7 +494,10 @@ int main(int argc, char** argv) {
     }
     switch (options.value().command) {
         case ripper::cli::Command::help: std::printf("%s", ripper::cli::usage().c_str()); return 0;
-        case ripper::cli::Command::version: std::printf("%s\n", std::string(ripper::program_name()).c_str()); return 0;
+        case ripper::cli::Command::version: std::printf("%s", dc::format_about(ripper::about_info()).c_str()); return 0;
+        case ripper::cli::Command::licenses:
+            std::printf("%s", dc::format_notices(ripper::about_info()).c_str());
+            return 0;
         case ripper::cli::Command::list_drives:
             for (const auto& d : dc::cd::list_cd_drives()) {
                 std::printf("%s\n", d.c_str());
