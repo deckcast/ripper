@@ -1,0 +1,202 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 The DeckCast authors
+
+#include "deckcast/ripper/drive_offset.hpp"
+
+#include <algorithm>
+#include <cstdio>
+#include <exception>
+#include <fstream>
+#include <iterator>
+#include <string>
+#include <system_error>
+
+namespace dc::ripper {
+
+namespace {
+
+/// Reads a whole file. Gives nothing when it cannot be read.
+std::optional<std::vector<std::uint8_t>> read_file(const std::filesystem::path& file) {
+    std::ifstream in(file, std::ios::binary);
+    if (!in) {
+        return std::nullopt;
+    }
+    return std::vector<std::uint8_t>(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+}
+
+/// Writes a file through a temporary file. A failure is ignored: the cache is only a cache.
+void write_cache(const std::filesystem::path& file, const std::string& data) {
+    std::error_code ec;
+    if (file.has_parent_path()) {
+        std::filesystem::create_directories(file.parent_path(), ec);
+    }
+    auto tmp = file;
+    tmp += ".part";
+    {
+        std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+        out.write(data.data(), static_cast<std::streamsize>(data.size()));
+        if (!out) {
+            std::filesystem::remove(tmp, ec);
+            return;
+        }
+    }
+    std::filesystem::rename(tmp, file, ec);
+    if (ec) {
+        std::filesystem::remove(tmp, ec);
+    }
+}
+
+/// Downloads the list and gives the bytes of the answer.
+Result<std::string> download(net::HttpClient& http) {
+    net::HttpRequest request;
+    request.url = cd::drive_offsets_url();
+    auto response = http.send(request);
+    if (!response.ok()) {
+        return response.error();
+    }
+    if (response.value().status != 200) {
+        return fail(ErrorCode::io, "The AccurateRip server gave HTTP status " +
+                                       std::to_string(response.value().status) + " for the drive offset list");
+    }
+    return std::move(response.value().body);
+}
+
+/// Reads the list from bytes.
+Result<std::vector<cd::DriveOffset>> parse(const std::string& data) {
+    const auto* bytes = reinterpret_cast<const std::uint8_t*>(data.data());
+    return cd::parse_drive_offsets(std::span<const std::uint8_t>(bytes, data.size()));
+}
+
+}  // namespace
+
+/// Downloads the list, then reads it.
+Result<std::vector<cd::DriveOffset>> fetch_drive_offsets(net::HttpClient& http) {
+    auto data = download(http);
+    if (!data.ok()) {
+        return data.error();
+    }
+    return parse(data.value());
+}
+
+/// Uses a new cache file, else downloads the list, else uses an old cache file.
+Result<std::vector<cd::DriveOffset>> load_drive_offsets(net::HttpClient* http, const std::filesystem::path& cache,
+                                                        std::chrono::hours max_age) {
+    std::error_code ec;
+    const auto time = std::filesystem::last_write_time(cache, ec);
+    const bool present = !ec;
+    const bool fresh = present && std::filesystem::file_time_type::clock::now() - time < max_age;
+    std::optional<Result<std::vector<cd::DriveOffset>>> from_file;
+    if (present) {
+        if (auto bytes = read_file(cache)) {
+            from_file = cd::parse_drive_offsets(*bytes);
+        }
+    }
+    if (from_file && from_file->ok() && (fresh || http == nullptr)) {
+        return std::move(*from_file);
+    }
+    if (http != nullptr) {
+        auto data = download(*http);
+        if (data.ok()) {
+            auto list = parse(data.value());
+            if (list.ok()) {
+                write_cache(cache, data.value());
+                return list;
+            }
+            if (!from_file || !from_file->ok()) {
+                return list.error();
+            }
+        } else if (!from_file || !from_file->ok()) {
+            return data.error();
+        }
+    }
+    if (from_file) {
+        return std::move(*from_file);
+    }
+    return fail(ErrorCode::not_found, "There is no drive offset list in " + cache.string());
+}
+
+/// Makes the AccurateRip name of the drive and finds it.
+std::optional<std::int32_t> drive_offset_of(const std::vector<cd::DriveOffset>& list, const cd::DriveIdentity& drive) {
+    if (drive.vendor.empty() && drive.product.empty()) {
+        return std::nullopt;
+    }
+    return cd::find_drive_offset(list, cd::accuraterip_drive_name(drive));
+}
+
+/// Reads frame 450 of each track with the reader and compares it with the database entries.
+Result<std::vector<cd::OffsetVote>> detect_offset_with_disc(cd::SectorReader& reader, const cd::Toc& toc,
+                                                            const AccurateRipData& accuraterip, std::int32_t range) {
+    if (!accuraterip.found) {
+        return std::vector<cd::OffsetVote>{};
+    }
+    return cd::detect_read_offset(reader, toc, accuraterip.entries, range);
+}
+
+/// Reads the lines of the file, replaces the lines of this disc, writes the file, then adds the votes
+/// of each disc of the drive to a finder.
+Result<KeyDiscResult> add_key_disc(const std::filesystem::path& file, const std::string& drive,
+                                   const std::string& disc_id, const std::vector<cd::OffsetVote>& votes) {
+    struct Line {
+        std::string drive;
+        std::string disc;
+        cd::OffsetVote vote;
+    };
+    std::vector<Line> lines;
+    {
+        std::ifstream in(file, std::ios::binary);
+        std::string text;
+        while (std::getline(in, text)) {
+            std::vector<std::string> parts;
+            std::size_t start = 0;
+            for (std::size_t tab = text.find('\t'); tab != std::string::npos; tab = text.find('\t', start)) {
+                parts.push_back(text.substr(start, tab - start));
+                start = tab + 1;
+            }
+            parts.push_back(text.substr(start));
+            if (parts.size() != 5) {
+                continue;
+            }
+            try {
+                lines.push_back({parts[0], parts[1], {std::stoi(parts[2]), std::stoi(parts[3]), std::stoi(parts[4])}});
+            } catch (const std::exception&) {
+                continue;  // A bad line is left out.
+            }
+        }
+    }
+    std::erase_if(lines, [&](const Line& l) { return l.drive == drive && l.disc == disc_id; });
+    for (const auto& v : votes) {
+        lines.push_back({drive, disc_id, v});
+    }
+    std::string text;
+    for (const auto& l : lines) {
+        text += l.drive + "\t" + l.disc + "\t" + std::to_string(l.vote.offset) + "\t" + std::to_string(l.vote.tracks) +
+                "\t" + std::to_string(l.vote.confidence) + "\n";
+    }
+    write_cache(file, text);
+    if (!std::filesystem::exists(file) && !text.empty()) {
+        return fail(ErrorCode::io, "Cannot write the file " + file.string());
+    }
+    std::vector<std::string> discs;
+    for (const auto& l : lines) {
+        if (l.drive == drive && std::find(discs.begin(), discs.end(), l.disc) == discs.end()) {
+            discs.push_back(l.disc);
+        }
+    }
+    cd::OffsetFinder finder;
+    for (const auto& d : discs) {
+        std::vector<cd::OffsetVote> disc_votes;
+        for (const auto& l : lines) {
+            if (l.drive == drive && l.disc == d) {
+                disc_votes.push_back(l.vote);
+            }
+        }
+        finder.add_disc(disc_votes);
+    }
+    KeyDiscResult out;
+    out.decision = finder.decision();
+    out.votes = finder.votes();
+    out.discs = static_cast<int>(discs.size());
+    return out;
+}
+
+}  // namespace dc::ripper

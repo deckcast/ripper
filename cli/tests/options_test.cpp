@@ -13,6 +13,7 @@ TEST(CliOptions, Commands) {
     EXPECT_EQ(parse_options({}).value().command, Command::help);
     EXPECT_EQ(parse_options({"info"}).value().command, Command::info);
     EXPECT_EQ(parse_options({"drives"}).value().command, Command::list_drives);
+    EXPECT_EQ(parse_options({"offset", "--drive", "/dev/sr1"}).value().command, Command::offset);
     EXPECT_EQ(parse_options({"--out", "x"}).value().command, Command::rip);
     EXPECT_EQ(parse_options({"rip", "--version"}).value().command, Command::version);
     EXPECT_EQ(parse_options({"burn"}).error().code, ErrorCode::invalid_argument);
@@ -56,6 +57,7 @@ TEST(CliOptions, RipSettings) {
     EXPECT_FALSE(v.settings.codec.has_value());
     EXPECT_EQ(v.settings.gap_mode, GapMode::append_to_next);
     EXPECT_EQ(v.settings.rip.read_offset, -24);
+    EXPECT_TRUE(v.offset_given);
     EXPECT_EQ(v.settings.tracks, (std::vector<int>{1, 3, 4, 5}));
     EXPECT_EQ(v.settings.rip.min_reads, 3);
     EXPECT_EQ(v.settings.rip.max_reads, 20);
@@ -89,9 +91,17 @@ TEST(CliOptions, ImageCdgAndCtdb) {
     EXPECT_FALSE(o.value().image);
     EXPECT_TRUE(o.value().image_sub);
     EXPECT_TRUE(o.value().settings.write_cdg);
-    o = parse_options({"rip", "--no-ctdb", "--no-cdg", "--image", "--no-sub"});
+    EXPECT_TRUE(o.value().ctdb_repair);
+    EXPECT_FALSE(o.value().ctdb_submit);
+    EXPECT_FALSE(o.value().offset_given);
+    EXPECT_TRUE(o.value().offset_list);
+    o = parse_options({"rip", "--no-ctdb", "--no-cdg", "--image", "--no-sub", "--no-ctdb-repair", "--ctdb-submit",
+                       "--no-offset-list"});
     ASSERT_TRUE(o.ok());
     EXPECT_FALSE(o.value().ctdb);
+    EXPECT_FALSE(o.value().ctdb_repair);
+    EXPECT_TRUE(o.value().ctdb_submit);
+    EXPECT_FALSE(o.value().offset_list);
     EXPECT_TRUE(o.value().image);
     EXPECT_FALSE(o.value().image_sub);
     EXPECT_FALSE(o.value().settings.write_cdg);

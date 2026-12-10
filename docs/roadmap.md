@@ -12,13 +12,13 @@
 | 6 | Optional database: no database by default, the dialog "Connect to a database?" on open, Database... to change or disconnect | Done |
 | 7 | CTDB check with the offset search, CD+G `.cdg` files, disc images (BIN, CUE, SUB) for CD-i and data discs | Done |
 | 8 | Cover art: the front cover from the Cover Art Archive next to the track table, in the tags of each file and as `cover.jpg` | Done |
+| 9 | CTDB repair and submission, the drive offset list and key disc offset detection (engine and command-line program) | Done |
 
 ## Later milestones
 
 - Test the rip on real drives (needs hardware), also with CD+G and CD-i discs.
-- Repair of a rip with the CTDB parity data, and sending rips to CTDB.
 - Test and copy (read each track twice and compare the CRCs).
-- Read offset detection from AccurateRip, and a drive database.
+- CTDB repair, CTDB submission and offset detection in the window program.
 - WAV tools and a WAV editor.
 - CD writing, CD-RW erase and Copy CD (core has the writer).
 - macOS drive access (in core).
