@@ -5,6 +5,7 @@
 
 #include <deckcast/cd/crc.hpp>
 #include <deckcast/cd/mmc.hpp>
+#include <deckcast/cd/offset.hpp>
 #include <deckcast/cd/rip_log.hpp>
 #include <deckcast/media/encode_queue.hpp>
 #include <deckcast/ripper/cover_art.hpp>
@@ -80,8 +81,15 @@ struct FileState {
 /// Sends the audio of the disc stream to the files of the plan, and drops audio that is in no file.
 class Router {
 public:
-    /// Takes the files, in disc order.
-    explicit Router(std::vector<FileState>& files) : files_(files) {}
+    /// The audio that is in no file, from its first byte. Kept only when keep_dropped is true.
+    using Dropped = std::vector<std::pair<std::int64_t, std::vector<std::uint8_t>>>;
+
+    /// Takes the files, in disc order. With keep_dropped, it keeps the audio that is in no file.
+    explicit Router(std::vector<FileState>& files, bool keep_dropped = false)
+        : files_(files), keep_dropped_(keep_dropped) {}
+
+    /// Gives the audio that is in no file.
+    [[nodiscard]] Dropped& dropped() noexcept { return dropped_; }
 
     /// Sets the stream position to the start of a sector.
     void seek(std::int32_t lba) { position_ = std::int64_t{lba} * kSectorBytes; }
@@ -115,6 +123,12 @@ public:
                         return ok;
                     }
                 }
+            } else if (keep_dropped_) {
+                if (dropped_.empty() ||
+                    dropped_.back().first + static_cast<std::int64_t>(dropped_.back().second.size()) != position_) {
+                    dropped_.emplace_back(position_, std::vector<std::uint8_t>{});
+                }
+                dropped_.back().second.insert(dropped_.back().second.end(), part.begin(), part.end());
             }
             position_ = limit;
             data = data.subspan(count);
@@ -160,8 +174,236 @@ private:
     }
 
     std::vector<FileState>& files_;
+    bool keep_dropped_;
+    Dropped dropped_;
     std::int64_t position_{0};
 };
+
+/// The audio of the disc after the rip, from the WAV files and the audio that is in no file. The
+/// positions are bytes from the start of LBA 0, with the read offset corrected.
+class DiscAudio {
+public:
+    /// Takes the files and the audio that is in no file.
+    DiscAudio(std::vector<FileState>& files, Router::Dropped& dropped) : files_(files), dropped_(dropped) {}
+
+    /// Reads bytes at a position. Bytes that are in no file and were not kept are 0.
+    Result<void> read(std::int64_t position, std::span<std::uint8_t> out) {
+        std::fill(out.begin(), out.end(), std::uint8_t{0});
+        const std::int64_t end = position + static_cast<std::int64_t>(out.size());
+        for (const auto& f : files_) {
+            const std::int64_t first = std::int64_t{f.result.plan.first} * kSectorBytes;
+            const std::int64_t last = std::int64_t{f.result.plan.end} * kSectorBytes;
+            const std::int64_t a = std::max(first, position);
+            const std::int64_t b = std::min(last, end);
+            if (a >= b) {
+                continue;
+            }
+            std::ifstream in(f.result.wav, std::ios::binary);
+            in.seekg(static_cast<std::streamoff>(kWavHeader + a - first));
+            in.read(reinterpret_cast<char*>(out.data() + (a - position)), static_cast<std::streamsize>(b - a));
+            if (!in) {
+                return fail(ErrorCode::io, "Cannot read the file " + f.result.wav.string());
+            }
+        }
+        for (const auto& [first, data] : dropped_) {
+            const std::int64_t a = std::max(first, position);
+            const std::int64_t b = std::min(first + static_cast<std::int64_t>(data.size()), end);
+            if (a < b) {
+                std::copy_n(data.begin() + (a - first), b - a, out.begin() + (a - position));
+            }
+        }
+        return {};
+    }
+
+    /// Adds (XOR) a 16-bit little-endian value to the word at a position.
+    Result<void> add_word(std::int64_t position, std::uint16_t value) {
+        for (const auto& f : files_) {
+            const std::int64_t first = std::int64_t{f.result.plan.first} * kSectorBytes;
+            const std::int64_t last = std::int64_t{f.result.plan.end} * kSectorBytes;
+            if (position < first || position + 2 > last) {
+                continue;
+            }
+            std::fstream io(f.result.wav, std::ios::binary | std::ios::in | std::ios::out);
+            const auto at = static_cast<std::streamoff>(kWavHeader + position - first);
+            std::array<char, 2> word{};
+            io.seekg(at);
+            io.read(word.data(), 2);
+            word[0] = static_cast<char>(static_cast<std::uint8_t>(word[0]) ^ (value & 0xFFU));
+            word[1] = static_cast<char>(static_cast<std::uint8_t>(word[1]) ^ (value >> 8U));
+            io.seekp(at);
+            io.write(word.data(), 2);
+            if (!io) {
+                return fail(ErrorCode::io, "Cannot repair the file " + f.result.wav.string());
+            }
+            return {};
+        }
+        for (auto& [first, data] : dropped_) {
+            if (position >= first && position + 2 <= first + static_cast<std::int64_t>(data.size())) {
+                const auto i = static_cast<std::size_t>(position - first);
+                data[i] = static_cast<std::uint8_t>(data[i] ^ (value & 0xFFU));
+                data[i + 1] = static_cast<std::uint8_t>(data[i + 1] ^ (value >> 8U));
+            }
+        }
+        return {};
+    }
+
+private:
+    static constexpr std::int64_t kWavHeader = 44;
+    std::vector<FileState>& files_;
+    Router::Dropped& dropped_;
+};
+
+/// Calculates the CRCs of each file, and the CRCs and the AccurateRip checksums of the TOC range of
+/// each track, from the audio after a repair. Then it checks the AccurateRip result again.
+Result<void> recalculate(DiscAudio& audio, std::vector<FileState>& files, const DiscInfo& disc,
+                         const std::optional<AccurateRipData>& accuraterip) {
+    const auto& toc = disc.toc;
+    const auto tracks = toc.audio_tracks();
+    std::vector<std::uint8_t> buffer(256 * cd::sector_bytes);
+    // Gives the bytes of a range to a function, part by part.
+    const auto each_part = [&](std::int64_t first, std::int64_t end, const auto& use) -> Result<void> {
+        for (std::int64_t p = first; p < end;) {
+            const auto n = static_cast<std::size_t>(std::min<std::int64_t>(end - p, std::ssize(buffer)));
+            const auto part = std::span<std::uint8_t>(buffer).first(n);
+            if (auto ok = audio.read(p, part); !ok.ok()) {
+                return ok;
+            }
+            use(std::span<const std::uint8_t>(part));
+            p += static_cast<std::int64_t>(n);
+        }
+        return {};
+    };
+    for (auto& f : files) {
+        cd::Crc32 crc;
+        cd::Crc32SkipZero crc_skip_zero;
+        auto ok = each_part(std::int64_t{f.result.plan.first} * kSectorBytes,
+                            std::int64_t{f.result.plan.end} * kSectorBytes, [&](std::span<const std::uint8_t> part) {
+                                crc.update(part);
+                                crc_skip_zero.update(part);
+                            });
+        if (!ok.ok()) {
+            return ok;
+        }
+        f.result.file_crc32 = crc.value();
+        f.result.file_crc32_skip_zero = crc_skip_zero.value();
+
+        auto& rip = f.result.rip;
+        const std::size_t index = f.result.plan.toc_index;
+        const std::int64_t first = std::int64_t{rip.first_lba} * kSectorBytes;
+        const std::int64_t bytes = std::int64_t{rip.sectors} * kSectorBytes;
+        cd::AccurateRipChecksum checksum(static_cast<std::uint64_t>(bytes / 4), index == tracks.front(),
+                                         index == tracks.back());
+        cd::Crc32 rip_crc;
+        cd::Crc32SkipZero rip_crc_skip_zero;
+        ok = each_part(first, first + bytes, [&](std::span<const std::uint8_t> part) {
+            checksum.update(part);
+            rip_crc.update(part);
+            rip_crc_skip_zero.update(part);
+        });
+        if (!ok.ok()) {
+            return ok;
+        }
+        rip.accuraterip_v1 = checksum.v1();
+        rip.accuraterip_v2 = checksum.v2();
+        rip.crc32 = rip_crc.value();
+        rip.crc32_skip_zero = rip_crc_skip_zero.value();
+        if (accuraterip && accuraterip->found) {
+            f.result.accurate = cd::match_accuraterip(accuraterip->entries, disc.accuraterip, f.audio_index,
+                                                      rip.accuraterip_v1, rip.accuraterip_v2);
+        }
+    }
+    return {};
+}
+
+/// Calculates the CTDB checksums of the audio of all tracks again, after a repair.
+Result<cd::CtdbAccumulator> accumulate_again(DiscAudio& audio, const cd::Toc& toc) {
+    cd::CtdbAccumulator sum(toc);
+    const auto tracks = toc.audio_tracks();
+    std::int64_t p = std::int64_t{toc.tracks[tracks.front()].lba} * kSectorBytes;
+    std::vector<std::uint8_t> buffer(256 * cd::sector_bytes);
+    while (!sum.complete()) {
+        if (auto ok = audio.read(p, buffer); !ok.ok()) {
+            return ok.error();
+        }
+        sum.add(buffer);
+        p += std::ssize(buffer);
+    }
+    return sum;
+}
+
+/// Finds the entry that matches the rip best with the syndromes: an entry with no errors first,
+/// then the entry with the most confidence. Gives nothing when no entry matches.
+std::optional<std::pair<cd::CtdbEntry, cd::CtdbCheck>> best_ctdb_check(const cd::CtdbAccumulator& sum,
+                                                                       const cd::CtdbData& ctdb) {
+    std::optional<std::pair<cd::CtdbEntry, cd::CtdbCheck>> best;
+    for (const auto& e : ctdb.entries) {
+        auto check = sum.check(e);
+        if (!check.ok() || !check.value().found) {
+            continue;
+        }
+        const auto& c = check.value();
+        const bool better = !best || (best->second.has_errors && !c.has_errors) ||
+                            (best->second.has_errors == c.has_errors && e.confidence > best->first.confidence);
+        if (better) {
+            best.emplace(e, c);
+        }
+    }
+    return best;
+}
+
+/// Repairs the rip with the repair data of an entry that matches with errors: gets 4, 8, then 16
+/// rows, until the repair gives the checksum of the entry. Then it changes the words of the audio.
+CtdbRepairReport repair_rip(const cd::CtdbAccumulator& sum, const cd::CtdbEntry& entry, const cd::CtdbCheck& check,
+                            const RipSettings& settings, const cd::Toc& toc, DiscAudio& audio) {
+    CtdbRepairReport r;
+    r.entry_id = entry.id;
+    r.confidence = entry.confidence;
+    r.shift = check.shift;
+    if (!entry.has_parity || entry.parity_url.empty()) {
+        r.error = "the entry has no repair data";
+        return r;
+    }
+    const int most = entry.npar > 0 ? std::min(entry.npar, cd::ctdb_max_parity) : cd::ctdb_max_parity;
+    std::optional<cd::CtdbRepair> found;
+    for (int npar = std::min(4, most);; npar = std::min(npar * 2, most)) {
+        auto parity = settings.ctdb_parity(entry, npar);
+        if (!parity.ok()) {
+            r.error = "the repair data could not be read: " + parity.error().message;
+            return r;
+        }
+        auto repair = sum.repair(entry, check.shift, parity.value());
+        if (!repair.ok()) {
+            r.error = repair.error().message;
+            return r;
+        }
+        r.npar = npar;
+        if (repair.value().can_recover && repair.value().crc_ok) {
+            found = std::move(repair).value();
+            break;
+        }
+        if (npar >= most) {
+            break;
+        }
+    }
+    if (!found) {
+        r.error = "too many errors for " + std::to_string(r.npar) + " rows of repair data";
+        return r;
+    }
+    const std::int32_t first_lba = toc.tracks[toc.audio_tracks().front()].lba;
+    const std::int64_t base = std::int64_t{first_lba} * kSectorBytes;
+    for (const auto& fix : found->fixes) {
+        if (auto ok = audio.add_word(base + fix.byte, fix.value); !ok.ok()) {
+            r.error = ok.error().message;
+            return r;
+        }
+    }
+    r.words = found->fixes.size();
+    for (const auto s : found->sectors()) {
+        r.sectors.push_back(first_lba + s);
+    }
+    r.repaired = true;
+    return r;
+}
 
 /// Gives the codec name for the log.
 const char* codec_name(const std::optional<media::Codec>& codec) {
@@ -212,6 +454,80 @@ std::string ctdb_log(const std::optional<cd::CtdbData>& ctdb, const RipReport& r
         out += line + "\n";
     }
     return out;
+}
+
+/// Gives the CTDB repair and submission lines of the log.
+std::string ctdb_repair_log(const RipReport& report) {
+    std::string out;
+    if (report.ctdb_repair) {
+        const auto& r = *report.ctdb_repair;
+        if (r.repaired) {
+            out += "CTDB repair: " + std::to_string(r.words) + " words in " + std::to_string(r.sectors.size()) +
+                   " sectors repaired with entry " + std::to_string(r.entry_id) + " (" + std::to_string(r.npar) +
+                   " rows of repair data)\n";
+            std::string list;
+            for (const auto lba : r.sectors) {
+                list += (list.empty() ? "" : ", ") + cd::format_msf(lba);
+            }
+            out += "  Repaired sectors: " + list + "\n";
+        } else {
+            out += "CTDB repair: not done, " + r.error + "\n";
+        }
+    }
+    if (report.ctdb_submission) {
+        out += "CTDB submission: ready\n";
+    } else if (!report.ctdb_submit_note.empty()) {
+        out += "CTDB submission: none, " + report.ctdb_submit_note + "\n";
+    }
+    return out;
+}
+
+/// Makes the CTDB submission of the rip when it may go to CTDB: all tracks, all secure, not
+/// repaired, and either an entry that matches with no errors or an accurate AccurateRip result.
+void make_submission(RipReport& report, const cd::CtdbAccumulator& sum, const cd::CtdbData& lookup,
+                     const std::optional<std::pair<cd::CtdbEntry, cd::CtdbCheck>>& best, const RipSettings& settings,
+                     const DiscInfo& disc, const AlbumMetadata& album, bool all_tracks) {
+    if (!all_tracks || !sum.complete()) {
+        report.ctdb_submit_note = "the rip does not have all tracks";
+        return;
+    }
+    if (report.ctdb_repair && report.ctdb_repair->repaired) {
+        report.ctdb_submit_note = "the rip was repaired";
+        return;
+    }
+    if (!sum.has_syndromes()) {
+        report.ctdb_submit_note = "the disc is too short";
+        return;
+    }
+    if (!std::all_of(report.tracks.begin(), report.tracks.end(), [](const TrackResult& t) { return t.secure(); })) {
+        report.ctdb_submit_note = "a track is not secure";
+        return;
+    }
+    cd::CtdbSubmitInfo info;
+    info.user_id = settings.ctdb_user_id;
+    info.drive_name = disc.drive.vendor.empty() ? std::string{} : cd::accuraterip_drive_name(disc.drive);
+    info.barcode = disc.mcn;
+    info.artist = album.artist;
+    info.title = album.title;
+    info.npar = cd::ctdb_max_parity;
+    info.parity_file = true;
+    if (best && !best->second.has_errors) {
+        info.confirm_id = best->first.id;
+        info.shift = best->second.shift;
+    } else {
+        const bool accurate = std::all_of(report.tracks.begin(), report.tracks.end(),
+                                          [](const TrackResult& t) { return t.accurate && t.accurate->accurate(); });
+        if (!accurate) {
+            report.ctdb_submit_note = "the rip matches no CTDB entry and is not accurate in AccurateRip";
+            return;
+        }
+    }
+    auto made = sum.submission(lookup, info);
+    if (!made.ok()) {
+        report.ctdb_submit_note = made.error().message;
+        return;
+    }
+    report.ctdb_submission = std::move(made).value();
 }
 
 }  // namespace
@@ -319,13 +635,18 @@ Result<RipReport> rip_album(cd::SectorReader& reader, const DiscInfo& disc, cons
         }
     });
 
-    // The CTDB check needs the audio of all tracks, in order.
+    // The CTDB check needs the audio of all tracks, in order. The repair and the submission also need
+    // the syndromes. A repair changes the files, so the encodes wait for it.
     std::optional<cd::CtdbAccumulator> ctdb_sum;
-    if (ctdb && ctdb->found && needed.size() == plan.size()) {
-        ctdb_sum.emplace(toc);
+    const bool all_needed = needed.size() == plan.size();
+    const bool may_repair = ctdb && ctdb->found && all_needed && static_cast<bool>(settings.ctdb_parity);
+    const bool may_submit = ctdb && all_needed && settings.ctdb_submit;
+    if ((ctdb && ctdb->found && all_needed) || may_submit) {
+        ctdb_sum.emplace(toc, may_repair || may_submit);
     }
+    std::vector<media::EncodeJob> deferred;
 
-    Router router(files);
+    Router router(files, may_repair);
     for (const std::size_t k : needed) {
         const std::size_t toc_index = plan[k].toc_index;
         const int number = plan[k].number;
@@ -373,7 +694,11 @@ Result<RipReport> rip_album(cd::SectorReader& reader, const DiscInfo& disc, cons
                 job.options.compression_level = settings.compression_level;
                 job.options.bit_rate = settings.bit_rate;
                 job.options.tags = track_tags(album, f.result.number, track_total);
-                queue.submit(std::move(job));
+                if (may_repair) {
+                    deferred.push_back(std::move(job));
+                } else {
+                    queue.submit(std::move(job));
+                }
             } else {
                 f.result.encoded = true;
             }
@@ -382,9 +707,31 @@ Result<RipReport> rip_album(cd::SectorReader& reader, const DiscInfo& disc, cons
             }
         }
     }
+    RipReport report;
+    const bool ctdb_complete = ctdb_sum && ctdb_sum->complete();
+    std::optional<std::pair<cd::CtdbEntry, cd::CtdbCheck>> best;
+    if (ctdb_complete && ctdb_sum->has_syndromes() && ctdb && ctdb->found) {
+        best = best_ctdb_check(*ctdb_sum, *ctdb);
+    }
+    if (may_repair && best && best->second.has_errors) {
+        DiscAudio disc_audio(files, router.dropped());
+        report.ctdb_repair = repair_rip(*ctdb_sum, best->first, best->second, settings, toc, disc_audio);
+        if (report.ctdb_repair->repaired) {
+            if (auto ok = recalculate(disc_audio, files, disc, accuraterip); !ok.ok()) {
+                return ok.error();
+            }
+            auto again = accumulate_again(disc_audio, toc);
+            if (!again.ok()) {
+                return again.error();
+            }
+            ctdb_sum.emplace(std::move(again).value());
+        }
+    }
+    for (auto& job : deferred) {
+        queue.submit(std::move(job));
+    }
     queue.wait_all();
 
-    RipReport report;
     for (auto& f : files) {
         if (settings.codec) {
             const std::lock_guard lock(encode_mutex);
@@ -399,7 +746,7 @@ Result<RipReport> rip_album(cd::SectorReader& reader, const DiscInfo& disc, cons
         report.tracks.push_back(std::move(f.result));
     }
 
-    if (ctdb_sum && ctdb_sum->complete()) {
+    if (ctdb_complete && ctdb && ctdb->found) {
         report.ctdb_found = true;
         for (const auto& m : ctdb_sum->match(*ctdb)) {
             for (auto& t : report.tracks) {
@@ -435,6 +782,10 @@ Result<RipReport> rip_album(cd::SectorReader& reader, const DiscInfo& disc, cons
         }
     }
     const bool all_tracks = static_cast<int>(report.tracks.size()) == track_total;
+
+    if (may_submit) {
+        make_submission(report, *ctdb_sum, *ctdb, best, settings, disc, album, all_tracks);
+    }
 
     if (settings.write_cue && all_tracks) {
         std::vector<CueTrackFile> cue_files;
@@ -487,6 +838,7 @@ Result<RipReport> rip_album(cd::SectorReader& reader, const DiscInfo& disc, cons
     }
     report.log_text += "Output format: " + std::string(codec_name(settings.codec)) + "\n";
     report.log_text += ctdb_log(ctdb, report);
+    report.log_text += ctdb_repair_log(report);
     if (!report.cover.empty()) {
         report.log_text += "Cover: " + report.cover.filename().string() + "\n";
     }

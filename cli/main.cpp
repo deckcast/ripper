@@ -13,9 +13,11 @@
 #include <deckcast/ripper/ctdb.hpp>
 #include <deckcast/ripper/disc.hpp>
 #include <deckcast/ripper/disc_image.hpp>
+#include <deckcast/ripper/drive_offset.hpp>
 #include <deckcast/ripper/rip_catalog.hpp>
 #include <deckcast/ripper/rip_session.hpp>
 #include <deckcast/ripper/time_format.hpp>
+#include <deckcast/ripper/user_dirs.hpp>
 #include <deckcast/ripper/version.hpp>
 
 #include <algorithm>
@@ -190,8 +192,102 @@ int rip_disc_image(dc::cd::Drive& drive, const ripper::DiscInfo& disc, const rip
     return r.secure() ? 0 : 2;
 }
 
+/// Gives the read offset of the drive from the AccurateRip drive offset list (with its cache file),
+/// or nothing when the drive is not in the list or there is no list.
+std::optional<std::int32_t> listed_offset(dc::net::HttpClient& http, const dc::cd::DriveIdentity& drive, bool quiet) {
+    auto list = ripper::load_drive_offsets(&http, ripper::drive_offsets_file());
+    if (!list.ok()) {
+        if (!quiet) {
+            note("Drive offset list: " + list.error().message);
+        }
+        return std::nullopt;
+    }
+    return ripper::drive_offset_of(list.value(), drive);
+}
+
+/// Writes a signed offset, for example "+30" or "-1164".
+std::string signed_text(std::int32_t value) {
+    return (value > 0 ? "+" : "") + std::to_string(value);
+}
+
+/// Finds the read offset of the drive: the drive offset list, then the frame 450 search with the
+/// disc in the drive. The votes of each disc go into a file, so that more discs give a decision.
+int run_offset(dc::cd::Drive& drive, const ripper::DiscInfo& disc, dc::net::HttpClient& http) {
+    const auto name = dc::cd::accuraterip_drive_name(disc.drive);
+    std::printf("Drive: %s\n", name.c_str());
+    if (const auto listed = listed_offset(http, disc.drive, false)) {
+        std::printf("Drive offset list: %s samples\n", signed_text(*listed).c_str());
+    } else {
+        std::printf("Drive offset list: the drive is not in the list\n");
+    }
+    if (disc.audio_track_count() == 0) {
+        note("The disc has no audio track, so it cannot check the offset.");
+        return 2;
+    }
+    auto accuraterip = ripper::fetch_accuraterip(http, disc.accuraterip);
+    if (!accuraterip.ok()) {
+        note("AccurateRip: " + accuraterip.error().message);
+        return 1;
+    }
+    if (!accuraterip.value().found) {
+        std::printf("Key disc: AccurateRip does not have this disc. Use a disc that it has.\n");
+        return 2;
+    }
+    dc::cd::DriveSectorReader reader(drive, false);
+    auto votes = ripper::detect_offset_with_disc(reader, disc.toc, accuraterip.value());
+    if (!votes.ok()) {
+        note("deckcast-ripper-cli: " + votes.error().message);
+        return 1;
+    }
+    if (votes.value().empty()) {
+        std::printf("Key disc: no offset from %s to %s samples matches this disc\n",
+                    signed_text(-dc::cd::offset_search_range).c_str(),
+                    signed_text(dc::cd::offset_search_range).c_str());
+    }
+    for (const auto& v : votes.value()) {
+        std::printf("Key disc: %s samples (%d tracks, confidence %d)\n", signed_text(v.offset).c_str(), v.tracks,
+                    v.confidence);
+    }
+    auto all = ripper::add_key_disc(ripper::config_dir() / "offset-votes.txt", name, disc.accuraterip.file_name(),
+                                    votes.value());
+    if (!all.ok()) {
+        note("deckcast-ripper-cli: " + all.error().message);
+        return 1;
+    }
+    const auto& d = all.value().decision;
+    if (d.found) {
+        std::printf("Read offset: %s samples (%d tracks on %d discs). Rip with --offset %d.\n",
+                    signed_text(d.offset).c_str(), d.tracks, d.discs, d.offset);
+        return 0;
+    }
+    std::printf("Read offset: not certain after %d discs. Run this command with another key disc.\n",
+                all.value().discs);
+    return 2;
+}
+
+/// Sends the CTDB submission of a rip, and writes the answer.
+void submit_to_ctdb(dc::net::HttpClient& http, const ripper::RipReport& report, bool quiet) {
+    if (!report.ctdb_submission) {
+        if (!quiet && !report.ctdb_submit_note.empty()) {
+            note("CTDB submission: none, " + report.ctdb_submit_note);
+        }
+        return;
+    }
+    auto sent = ripper::submit_ctdb(http, *report.ctdb_submission);
+    if (!sent.ok()) {
+        note("CTDB submission failed: " + sent.error().message);
+        return;
+    }
+    if (!quiet) {
+        const auto& r = sent.value().result;
+        note("CTDB submission: " + r.status +
+             (r.message.empty() || r.message == r.status ? "" : " (" + r.message + ")"));
+    }
+}
+
 /// Reads the disc, gets the album data and the AccurateRip data, and rips or writes the facts.
-int run(const ripper::cli::Options& o) {
+int run(const ripper::cli::Options& options) {
+    auto o = options;
     auto device = pick_drive(o);
     if (!device.ok()) {
         note("deckcast-ripper-cli: " + device.error().message);
@@ -220,6 +316,19 @@ int run(const ripper::cli::Options& o) {
     dc::net::CurlClientOptions http_options;
     http_options.user_agent = std::string(ripper::user_agent());
     auto http = dc::net::make_curl_client(http_options);
+    if (o.command == ripper::cli::Command::offset) {
+        return run_offset(drive, disc.value(), *http);
+    }
+    if (o.command == ripper::cli::Command::rip && !o.offset_given && o.offset_list) {
+        if (const auto listed = listed_offset(*http, disc.value().drive, o.quiet)) {
+            o.settings.rip.read_offset = *listed;
+            if (!o.quiet) {
+                note("Read offset: " + signed_text(*listed) + " samples, from the drive offset list");
+            }
+        } else if (!o.quiet) {
+            note("Read offset: the drive is not in the drive offset list. Run the offset command, then use --offset.");
+        }
+    }
     std::vector<dc::net::ReleaseInfo> releases;
     const bool has_audio = disc.value().audio_track_count() > 0;
     if (o.musicbrainz && has_audio) {
@@ -273,6 +382,15 @@ int run(const ripper::cli::Options& o) {
     }
 
     auto settings = o.settings;
+    if (o.ctdb_repair) {
+        settings.ctdb_parity = [&http](const dc::cd::CtdbEntry& entry, int npar) {
+            return ripper::fetch_ctdb_parity(*http, entry, npar);
+        };
+    }
+    if (o.ctdb_submit) {
+        settings.ctdb_submit = true;
+        settings.ctdb_user_id = ripper::ctdb_user_id(ripper::config_dir() / "ctdb-user-id");
+    }
     const bool c2 = settings.rip.use_c2 && ripper::drive_has_c2(drive, disc.value().toc.tracks.front().lba);
     if (settings.rip.use_c2 && !c2 && !o.quiet) {
         note("The drive gives no C2 error pointers. The rip uses repeated reads only.");
@@ -314,6 +432,15 @@ int run(const ripper::cli::Options& o) {
                                          : std::string("not accurate")));
             }
         }
+    }
+    if (report.value().ctdb_repair && !o.quiet) {
+        const auto& r = *report.value().ctdb_repair;
+        note(r.repaired ? "CTDB repair: " + std::to_string(r.words) + " words in " + std::to_string(r.sectors.size()) +
+                              " sectors repaired"
+                        : "CTDB repair: not done, " + r.error);
+    }
+    if (o.ctdb_submit) {
+        submit_to_ctdb(*http, report.value(), o.quiet);
     }
     bool cdg_ok = true;
     if (disc.value().cdg && settings.write_cdg) {
@@ -377,6 +504,7 @@ int main(int argc, char** argv) {
             }
             return 0;
         case ripper::cli::Command::info:
+        case ripper::cli::Command::offset:
         case ripper::cli::Command::rip: return run(options.value());
     }
     return 1;

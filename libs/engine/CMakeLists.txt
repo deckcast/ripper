@@ -12,11 +12,13 @@ ripper_add_library(engine
     src/demo_disc.cpp
     src/disc.cpp
     src/disc_image.cpp
+    src/drive_offset.cpp
     src/gap_plan.cpp
     src/karaoke.cpp
     src/raw_reader.cpp
     src/rip_session.cpp
     src/time_format.cpp
+    src/user_dirs.cpp
     src/version.cpp
     src/wav_writer.cpp
   DEPS
@@ -33,6 +35,7 @@ ripper_add_library(engine
     tests/cue_sheet_test.cpp
     tests/disc_test.cpp
     tests/disc_image_test.cpp
+    tests/drive_offset_test.cpp
     tests/gap_plan_test.cpp
     tests/karaoke_test.cpp
     tests/rip_session_test.cpp

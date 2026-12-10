@@ -5,6 +5,7 @@
 
 #include <deckcast/base/path.hpp>
 #include <deckcast/base/settings.hpp>
+#include <deckcast/ripper/user_dirs.hpp>
 
 #include <cstdlib>
 #include <cstring>
@@ -13,51 +14,9 @@
 
 namespace dc::ripper::app {
 
-namespace {
-
-/// Gives an environment variable as a path, or an empty path.
-std::filesystem::path env_path(const char* name) {
-#ifdef _WIN32
-    // The wide form keeps names that are not in the code page of the system.
-    const std::wstring wide_name(name, name + std::strlen(name));
-    wchar_t* buffer = nullptr;
-    std::size_t size = 0;
-    if (_wdupenv_s(&buffer, &size, wide_name.c_str()) != 0 || buffer == nullptr) {
-        return {};
-    }
-    std::filesystem::path value(buffer);
-    std::free(buffer);
-    return value;
-#else
-    const char* value = std::getenv(name);
-    return value != nullptr && value[0] != '\0' ? path_from_utf8(value) : std::filesystem::path{};
-#endif
-}
-
-/// Gives the home folder of the user.
-std::filesystem::path home_dir() {
-#ifdef _WIN32
-    return env_path("USERPROFILE");
-#else
-    return env_path("HOME");
-#endif
-}
-
-}  // namespace
-
-/// Uses the folder of each system for program settings.
+/// Puts the settings file into the settings folder of Ripper.
 std::filesystem::path settings_file() {
-#if defined(_WIN32)
-    return env_path("APPDATA") / "DeckCast Ripper" / "settings.json";
-#elif defined(__APPLE__)
-    return home_dir() / "Library" / "Application Support" / "DeckCast Ripper" / "settings.json";
-#else
-    auto base = env_path("XDG_CONFIG_HOME");
-    if (base.empty()) {
-        base = home_dir() / ".config";
-    }
-    return base / "deckcast-ripper" / "settings.json";
-#endif
+    return config_dir() / "settings.json";
 }
 
 /// Uses the Music folder in the home folder, or the home folder when there is none.

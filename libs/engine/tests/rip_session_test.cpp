@@ -393,5 +393,225 @@ TEST(DemoDisc, ChecksCtdb) {
     EXPECT_NE(report.value().log_text.find("does not have all tracks"), std::string::npos);
 }
 
+/// Makes the CTDB data of the correct audio of the fixture disc: one entry with its repair data.
+struct CtdbFixture {
+    cd::CtdbData data;
+    std::optional<cd::CtdbAccumulator> correct;
+
+    /// Calculates the entry from the expected bytes of the disc.
+    explicit CtdbFixture(const Fixture& f) {
+        correct.emplace(f.disc.toc, true);
+        correct->add(f.disc.bytes(0, std::int64_t{f.disc.toc.audio_leadout()} * kSector));
+        cd::CtdbEntry e;
+        e.id = 77;
+        e.confidence = 5;
+        e.toc = cd::ctdb_toc(f.disc.toc);
+        e.crc32 = correct->disc_crc(0);
+        e.track_crcs = correct->track_crcs(0);
+        e.has_parity = true;
+        e.parity_url = "https://p.example/77";
+        e.npar = 16;
+        e.stride = 5880;
+        const auto first = correct->syndrome_bytes(16, 1, 0);
+        for (std::size_t i = 0; i + 1 < first.size(); i += 2) {
+            e.syndrome.push_back(static_cast<std::uint16_t>(first[i] | (first[i + 1] << 8U)));
+        }
+        data.found = true;
+        data.entries.push_back(e);
+    }
+
+    /// Gives the repair data function of the settings, and counts the calls.
+    [[nodiscard]] auto parity(std::vector<int>& calls) const {
+        return [this, &calls](const cd::CtdbEntry& entry, int npar) -> Result<std::vector<std::uint8_t>> {
+            EXPECT_EQ(entry.id, 77);
+            calls.push_back(npar);
+            return correct->syndrome_bytes(npar, cd::ctdb_stride_words, 0);
+        };
+    }
+};
+
+/// Checks the CTDB repair: a sector that always reads the same wrong bytes is secure but wrong. The
+/// repair gives the correct bytes in the files, with the CRCs and the AccurateRip checksums of a good
+/// rip, in each gap mode. In leave-out mode, the wrong sector is in a pregap that is in no file.
+TEST(RipSession, CtdbRepair) {
+    for (const GapMode mode : {GapMode::append_to_previous, GapMode::leave_out}) {
+        SCOPED_TRACE(to_string(mode));
+        Fixture f;
+        const CtdbFixture ctdb(f);
+        test::TestDir dir;
+        auto settings = wav_settings(dir.path());
+        settings.gap_mode = mode;
+        EmulatedReader reader(f.disc, true);
+        auto good = rip_album(reader, f.info, f.album, settings, std::nullopt, {}, nullptr, ctdb.data);
+        ASSERT_TRUE(good.ok()) << good.error().message;
+        EXPECT_FALSE(good.value().ctdb_repair.has_value());
+
+        const std::int32_t bad = mode == GapMode::leave_out ? 350 : 500;
+        f.disc.faults[bad] = {1000, false, true, 0};
+        f.disc.faults[1100] = {1000, false, true, 0};
+        std::vector<int> calls;
+        settings.ctdb_parity = ctdb.parity(calls);
+        settings.overwrite = true;
+        auto fixed = rip_album(reader, f.info, f.album, settings, std::nullopt, {}, nullptr, ctdb.data);
+        ASSERT_TRUE(fixed.ok()) << fixed.error().message;
+        const auto& r = fixed.value();
+        ASSERT_TRUE(r.ctdb_repair.has_value());
+        EXPECT_TRUE(r.ctdb_repair->repaired) << r.ctdb_repair->error;
+        EXPECT_EQ(r.ctdb_repair->entry_id, 77);
+        EXPECT_EQ(r.ctdb_repair->npar, 4);
+        EXPECT_EQ(calls, std::vector<int>{4});
+        EXPECT_EQ(r.ctdb_repair->words, 100U);
+        EXPECT_EQ(r.ctdb_repair->sectors, (std::vector<std::int32_t>{bad, 1100}));
+        EXPECT_NE(r.log_text.find("CTDB repair: 100 words in 2 sectors repaired with entry 77"), std::string::npos);
+        ASSERT_EQ(r.tracks.size(), 3U);
+        for (std::size_t i = 0; i < 3; ++i) {
+            const auto& t = r.tracks[i];
+            const auto& g = good.value().tracks[i];
+            const auto expected = f.disc.bytes(t.plan.first * kSector, t.plan.sectors() * kSector);
+            EXPECT_TRUE(wav_audio(t.output) == expected) << "track " << t.number;
+            EXPECT_EQ(t.file_crc32, g.file_crc32);
+            EXPECT_EQ(t.file_crc32_skip_zero, g.file_crc32_skip_zero);
+            EXPECT_EQ(t.rip.accuraterip_v1, g.rip.accuraterip_v1);
+            EXPECT_EQ(t.rip.accuraterip_v2, g.rip.accuraterip_v2);
+            EXPECT_EQ(t.rip.crc32, g.rip.crc32);
+            ASSERT_TRUE(t.ctdb.has_value());
+            EXPECT_TRUE(t.ctdb->accurate());
+        }
+        f.disc.faults.clear();
+    }
+}
+
+/// Checks that the encodes wait for the repair: the FLAC files are made from the repaired audio.
+TEST(RipSession, CtdbRepairBeforeEncode) {
+    Fixture f;
+    const CtdbFixture ctdb(f);
+    f.disc.faults[500] = {1000, false, true, 0};
+    test::TestDir dir;
+    EmulatedReader reader(f.disc, true);
+    auto settings = wav_settings(dir.path());
+    settings.codec = media::Codec::flac;
+    settings.keep_wav = true;
+    std::vector<int> calls;
+    settings.ctdb_parity = ctdb.parity(calls);
+    std::vector<int> ripped;
+    std::atomic<int> encoded{0};
+    RipEvents events;
+    events.on_track_ripped = [&](const TrackResult& t) {
+        ripped.push_back(t.number);
+        EXPECT_EQ(encoded.load(), 0);  // No encode starts before all tracks are ripped.
+    };
+    events.on_encode = [&](int, double, bool done, const std::string&) {
+        if (done) {
+            ++encoded;
+        }
+    };
+    auto report = rip_album(reader, f.info, f.album, settings, std::nullopt, events, nullptr, ctdb.data);
+    ASSERT_TRUE(report.ok()) << report.error().message;
+    EXPECT_TRUE(report.value().ctdb_repair->repaired);
+    EXPECT_EQ(ripped.size(), 3U);
+    EXPECT_EQ(encoded.load(), 3);
+    EXPECT_TRUE(report.value().ok());
+}
+
+/// Checks a repair that cannot work: too many errors in the columns, and repair data that fails.
+TEST(RipSession, CtdbRepairFails) {
+    Fixture f;
+    const CtdbFixture ctdb(f);
+    // Each fifth sector of the disc is wrong: more wrong words in a column than 16 rows can repair.
+    for (std::int32_t lba = 3; lba < 1300; lba += 5) {
+        f.disc.faults[lba] = {1000, false, true, 0};
+    }
+    test::TestDir dir;
+    EmulatedReader reader(f.disc, true);
+    auto settings = wav_settings(dir.path());
+    std::vector<int> calls;
+    settings.ctdb_parity = ctdb.parity(calls);
+    auto report = rip_album(reader, f.info, f.album, settings, std::nullopt, {}, nullptr, ctdb.data);
+    ASSERT_TRUE(report.ok()) << report.error().message;
+    ASSERT_TRUE(report.value().ctdb_repair.has_value());
+    EXPECT_FALSE(report.value().ctdb_repair->repaired);
+    EXPECT_EQ(report.value().ctdb_repair->error, "too many errors for 16 rows of repair data");
+    EXPECT_EQ(calls, (std::vector<int>{4, 8, 16}));
+    EXPECT_NE(report.value().log_text.find("CTDB repair: not done"), std::string::npos);
+
+    f.disc.faults.clear();
+    f.disc.faults[500] = {1000, false, true, 0};
+    settings.overwrite = true;
+    settings.ctdb_parity = [](const cd::CtdbEntry&, int) -> Result<std::vector<std::uint8_t>> {
+        return fail(ErrorCode::io, "No network");
+    };
+    auto offline = rip_album(reader, f.info, f.album, settings, std::nullopt, {}, nullptr, ctdb.data);
+    ASSERT_TRUE(offline.ok());
+    ASSERT_TRUE(offline.value().ctdb_repair.has_value());
+    EXPECT_FALSE(offline.value().ctdb_repair->repaired);
+    EXPECT_NE(offline.value().ctdb_repair->error.find("No network"), std::string::npos);
+    EXPECT_FALSE(offline.value().ok());
+}
+
+/// Checks when a rip gets a CTDB submission: a confirmation of a matching entry, a new entry only
+/// with an accurate AccurateRip result, and none without the setting or with a repair.
+TEST(RipSession, CtdbSubmission) {
+    Fixture f;
+    const CtdbFixture ctdb(f);
+    test::TestDir dir;
+    EmulatedReader reader(f.disc, true);
+    auto settings = wav_settings(dir.path());
+    settings.overwrite = true;
+    auto off = rip_album(reader, f.info, f.album, settings, std::nullopt, {}, nullptr, ctdb.data);
+    ASSERT_TRUE(off.ok());
+    EXPECT_FALSE(off.value().ctdb_submission.has_value());
+
+    settings.ctdb_submit = true;
+    settings.ctdb_user_id = "install-1";
+    auto confirm = rip_album(reader, f.info, f.album, settings, std::nullopt, {}, nullptr, ctdb.data);
+    ASSERT_TRUE(confirm.ok());
+    ASSERT_TRUE(confirm.value().ctdb_submission.has_value()) << confirm.value().ctdb_submit_note;
+    const auto& fields = confirm.value().ctdb_submission->fields;
+    const auto value = [&fields](std::string_view name) {
+        for (const auto& [k, v] : fields) {
+            if (k == name) {
+                return v;
+            }
+        }
+        return std::string{};
+    };
+    EXPECT_EQ(value("confirmid"), "77");
+    EXPECT_EQ(value("userid"), "install-1");
+    EXPECT_EQ(value("artist"), "Ann");
+    EXPECT_EQ(confirm.value().ctdb_submission->parity_file.size(), static_cast<std::size_t>(cd::ctdb_parity_bytes(16)));
+    EXPECT_NE(confirm.value().log_text.find("CTDB submission: ready"), std::string::npos);
+
+    // Not in CTDB and not in AccurateRip: no submission.
+    auto unknown = rip_album(reader, f.info, f.album, settings, std::nullopt, {}, nullptr, cd::CtdbData{});
+    ASSERT_TRUE(unknown.ok());
+    EXPECT_FALSE(unknown.value().ctdb_submission.has_value());
+    EXPECT_NE(unknown.value().ctdb_submit_note.find("not accurate in AccurateRip"), std::string::npos);
+
+    // Not in CTDB but accurate in AccurateRip: a new entry.
+    AccurateRipData ar;
+    ar.found = true;
+    cd::AccurateRipEntry entry;
+    entry.id = f.info.accuraterip;
+    for (const auto& t : confirm.value().tracks) {
+        entry.tracks.push_back({3, t.rip.accuraterip_v2, 0});
+    }
+    ar.entries.push_back(entry);
+    auto fresh = rip_album(reader, f.info, f.album, settings, ar, {}, nullptr, cd::CtdbData{});
+    ASSERT_TRUE(fresh.ok());
+    ASSERT_TRUE(fresh.value().ctdb_submission.has_value()) << fresh.value().ctdb_submit_note;
+    for (const auto& [k, v] : fresh.value().ctdb_submission->fields) {
+        EXPECT_NE(k, "confirmid");
+    }
+
+    // A repaired rip is not sent.
+    f.disc.faults[500] = {1000, false, true, 0};
+    std::vector<int> calls;
+    settings.ctdb_parity = ctdb.parity(calls);
+    auto repaired = rip_album(reader, f.info, f.album, settings, std::nullopt, {}, nullptr, ctdb.data);
+    ASSERT_TRUE(repaired.ok());
+    EXPECT_FALSE(repaired.value().ctdb_submission.has_value());
+    EXPECT_EQ(repaired.value().ctdb_submit_note, "the rip was repaired");
+}
+
 }  // namespace
 }  // namespace dc::ripper
