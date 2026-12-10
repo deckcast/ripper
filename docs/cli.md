@@ -9,7 +9,8 @@
 | `rip` | Rips the disc. This is the command when you give only options |
 | `info` | Shows the disc: the kind (audio, CD+G, CD-i, data), the TOC, the pregaps, the ISRCs, the disc IDs, the album data and the MusicBrainz releases |
 | `drives` | Lists the CD drives |
-| `version` | Shows the version |
+| `version` | Shows the version, the source code URL, the licence and the third-party components. `--version` does the same |
+| `licenses` | Shows the full licence text and the notice of each third-party component. `--licenses` does the same |
 | `help` | Shows the options |
 
 ## Options

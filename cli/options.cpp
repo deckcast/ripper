@@ -77,7 +77,8 @@ std::string usage() {
            "  rip            Rip the disc (the default when options are given)\n"
            "  info           Show the disc: TOC, gaps, disc IDs, CD-TEXT and the album data\n"
            "  drives         List the CD drives\n"
-           "  version        Show the version\n"
+           "  version        Show the version, the source code URL and the third-party components\n"
+           "  licenses       Show the full licence text and the notices of the third-party components\n"
            "  help           Show this text\n"
            "\n"
            "Options:\n"
@@ -134,6 +135,8 @@ Result<Options> parse_options(const std::vector<std::string>& args) {
             o.command = Command::list_drives;
         } else if (c == "version") {
             o.command = Command::version;
+        } else if (c == "licenses" || c == "licences") {
+            o.command = Command::licenses;
         } else if (c == "help") {
             o.command = Command::help;
         } else {
@@ -169,6 +172,8 @@ Result<Options> parse_options(const std::vector<std::string>& args) {
             o.command = Command::help;
         } else if (a == "--version") {
             o.command = Command::version;
+        } else if (a == "--licenses" || a == "--licences") {
+            o.command = Command::licenses;
         } else if (a == "--drive") {
             auto v = value(a);
             if (!v.ok()) {

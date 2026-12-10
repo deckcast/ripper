@@ -18,7 +18,8 @@ namespace dc::ripper::cli {
 /// What the program does.
 enum class Command {
     help,         ///< Write the usage text.
-    version,      ///< Write the version.
+    version,      ///< Write the version, the repository, the licence and the third-party components.
+    licenses,     ///< Write the full licence text and the notices of the third-party components.
     list_drives,  ///< Write the CD drives.
     info,         ///< Write the facts of the disc and the album data.
     rip,          ///< Rip the disc.

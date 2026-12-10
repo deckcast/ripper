@@ -15,6 +15,9 @@ TEST(CliOptions, Commands) {
     EXPECT_EQ(parse_options({"drives"}).value().command, Command::list_drives);
     EXPECT_EQ(parse_options({"--out", "x"}).value().command, Command::rip);
     EXPECT_EQ(parse_options({"rip", "--version"}).value().command, Command::version);
+    EXPECT_EQ(parse_options({"licenses"}).value().command, Command::licenses);
+    EXPECT_EQ(parse_options({"licences"}).value().command, Command::licenses);
+    EXPECT_EQ(parse_options({"--licenses"}).value().command, Command::licenses);
     EXPECT_EQ(parse_options({"burn"}).error().code, ErrorCode::invalid_argument);
 }
 
