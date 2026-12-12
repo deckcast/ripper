@@ -7,6 +7,7 @@
 //   --demo              Use the demo disc in place of the CD drives.
 //   --screenshot FILE   Draw the window with the demo disc during a rip into a PNG file, and stop.
 //   --database-dialog   With --screenshot: draw the dialog "Connect to a database?" in place of the rip.
+//   --start-page        With --screenshot: draw the start page in place of the rip.
 //   --dark              Use the dark theme.
 //   --version           Write the version, the repository, the licence and the components, and stop.
 
@@ -43,6 +44,7 @@ struct Args {
     bool version{false};
     std::string screenshot;
     bool database_dialog{false};
+    bool start_page{false};
 };
 
 /// Reads the options. Unknown options are ignored, so that system options do not stop the program.
@@ -55,6 +57,8 @@ Args parse_args(int argc, char** argv) {
             a.dark = true;
         } else if (std::strcmp(argv[i], "--version") == 0) {
             a.version = true;
+        } else if (std::strcmp(argv[i], "--start-page") == 0) {
+            a.start_page = true;
         } else if (std::strcmp(argv[i], "--database-dialog") == 0) {
             a.database_dialog = true;
         } else if (std::strcmp(argv[i], "--screenshot") == 0 && i + 1 < argc) {
@@ -111,6 +115,7 @@ int screenshot(const Args& a) {
     drain();
     window.wait_for_cover();
     drain();
+    window.show_page(a.start_page ? app::Page::start : app::Page::copy_disc);
     if (a.database_dialog) {
         window.show_database_dialog();
     } else {
@@ -167,5 +172,6 @@ int main(int argc, char** argv) {
         std::move(source), app::load_settings(file), file, a.demo ? app::CatalogOpener(demo_catalog) : shared_opener(),
         true);
     main_window.set_about(dc::dub::about_info());
+    main_window.set_quit([&application] { application->quit(); });
     return application->run();
 }

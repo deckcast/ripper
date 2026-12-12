@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 The DeckCast authors
+
+#pragma once
+
+/// @file
+/// The frame of the Dub window: the menu bar, the header with the Start link and the Create, Copy and
+/// Burn tabs, the row of sub-tabs, the Devices and Jobs rail, and one content page for each sub-tab.
+/// The start page is one of the pages. See docs/roadmap.md, "Interface plan".
+
+#include <deckcast/ui/ui.hpp>
+
+#include <array>
+#include <functional>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace dc::dub::app {
+
+/// The tabs of the header. The start page has no tab: the Start link in the header shows it.
+enum class Tab { start, create, copy, burn };
+
+/// The pages of the window: the start page and one page for each sub-tab.
+enum class Page {
+    start,               ///< The start page.
+    create_audio_cd,     ///< Create › Audio CD.
+    create_dvd_menus,    ///< Create › DVD-Video menus.
+    create_dvd_program,  ///< Create › DVD programming.
+    create_data,         ///< Create › Data disc.
+    create_floppy,       ///< Create › Floppy.
+    create_image,        ///< Create › Image file.
+    create_folder,       ///< Create › Folder.
+    copy_disc,           ///< Copy › CD or DVD. The rip is on this page.
+    copy_floppy,         ///< Copy › Floppy.
+    burn_disc,           ///< Burn › Disc or floppy.
+    burn_usb,            ///< Burn › USB drive.
+};
+
+/// The number of pages.
+inline constexpr std::size_t kPageCount = 12;
+
+/// The facts of one page.
+struct PageInfo {
+    Page page;              ///< The page.
+    Tab tab;                ///< The tab of the page.
+    std::string_view key;   ///< The name of the page in the settings file, for example "copy-disc".
+    std::string_view name;  ///< The text of the sub-tab, for example "CD or DVD".
+    std::string_view plan;  ///< What the page will do and the roadmap milestone. Empty for a page that works.
+};
+
+/// Gives the facts of all pages, in the order of the sub-tabs.
+[[nodiscard]] const std::array<PageInfo, kPageCount>& page_infos() noexcept;
+
+/// Gives the facts of a page.
+[[nodiscard]] const PageInfo& info_of(Page page) noexcept;
+
+/// Finds a page from its key in the settings file. An unknown key gives no value.
+[[nodiscard]] std::optional<Page> page_from_key(std::string_view key) noexcept;
+
+/// Gives the text of a tab, for example "Create".
+[[nodiscard]] std::string_view tab_name(Tab tab) noexcept;
+
+/// Gives the first page of a tab.
+[[nodiscard]] Page first_page(Tab tab) noexcept;
+
+/// The commands of the menus and of the start page. An empty function disables its menu item.
+struct ShellActions {
+    std::function<void()> open;               ///< File › Open...
+    std::function<void()> open_folder;        ///< File › Open folder...
+    std::function<void()> save;               ///< File › Save.
+    std::function<void()> save_as;            ///< File › Save as...
+    std::function<void()> import_cue;         ///< File › Import CUE sheet...
+    std::function<void()> quit;               ///< File › Quit.
+    std::function<void()> database;           ///< Tools › Database... and the Database button.
+    std::function<void()> about;              ///< Help › About DeckCast Dub.
+    std::function<void(bool)> start_setting;  ///< The box "Show this page when Dub starts" changed.
+    std::function<void(Page)> page_changed;   ///< The user went to another page.
+};
+
+/// One row of the Devices rail.
+struct DeviceRow {
+    std::string name;    ///< The drive or the adapter, for example "E: TSSTcorp TS-L633C".
+    std::string detail;  ///< The medium, for example "Audio CD · 8 tracks".
+    Page page;           ///< The page that a click on the row shows.
+};
+
+/// The frame of the window. It sets the content of the root and owns no logic of the pages.
+class Shell {
+public:
+    /// Builds the frame into the root. show_start sets the box "Show this page when Dub starts".
+    Shell(ui::Root& root, ShellActions actions, bool show_start);
+
+    Shell(const Shell&) = delete;
+    Shell& operator=(const Shell&) = delete;
+
+    /// Gives the content column of a page. The page owner puts its widgets in it.
+    [[nodiscard]] ui::Stack& page(Page page) noexcept { return *pages_[static_cast<std::size_t>(page)]; }
+
+    /// Shows a page, lights its tab and its sub-tab. It does not call page_changed.
+    void show(Page page);
+
+    /// Gives the page on the screen.
+    [[nodiscard]] Page current() const noexcept { return current_; }
+
+    /// Replaces the rows of the Devices rail.
+    void set_devices(const std::vector<DeviceRow>& devices);
+
+    /// Shows the job on the Jobs rail: a name, a state text and a fraction from 0 to 1. An empty
+    /// name shows "No jobs".
+    void set_job(const std::string& name, const std::string& state, float fraction);
+
+    /// Gives the menu bar.
+    [[nodiscard]] ui::MenuBar& menu_bar() noexcept { return *menu_bar_; }
+
+    /// Gives the text of the Jobs rail, for the tests.
+    [[nodiscard]] const std::string& job_text() const noexcept { return job_name_->text(); }
+
+    /// Handles the shortcuts of the File menu (Ctrl+O, Ctrl+Shift+O, Ctrl+S, Ctrl+Shift+S, Ctrl+Q).
+    /// Gives true when the key is a shortcut.
+    bool handle_key(const ui::KeyEvent& event);
+
+private:
+    /// Makes the menu bar.
+    void build_menu(ui::Stack& frame);
+    /// Makes the header: the brand, the Start link, the tabs and the Database and Settings buttons.
+    void build_header(ui::Stack& frame);
+    /// Makes the start page.
+    void build_start(bool show_start);
+    /// Makes the text of a page that a later milestone adds.
+    void build_plan(Page page);
+    /// Goes to a page because of a click, and calls page_changed.
+    void go(Page page);
+    /// Asks for a layout and a repaint.
+    void relayout();
+
+    ui::Root& root_;
+    ShellActions actions_;
+    Page current_{Page::start};
+    ui::MenuBar* menu_bar_{nullptr};
+    ui::Button* start_link_{nullptr};
+    std::array<ui::ToggleButton*, 3> tabs_{};
+    std::array<ui::Stack*, 3> sub_bars_{};
+    std::array<ui::ToggleButton*, kPageCount> sub_tabs_{};
+    std::array<ui::Stack*, kPageCount> pages_{};
+    ui::Stack* devices_{nullptr};
+    ui::Label* job_name_{nullptr};
+    ui::Label* job_state_{nullptr};
+    ui::ProgressBar* job_bar_{nullptr};
+};
+
+}  // namespace dc::dub::app

@@ -56,6 +56,8 @@ AppSettings load_settings(const std::filesystem::path& file) {
     s.online = v.get_bool("online", true);
     s.add_to_library = v.get_bool("add_to_library", true);
     s.disc_image = v.get_bool("disc_image", false);
+    s.show_start_page = v.get_bool("show_start_page", true);
+    s.last_page = v.get_string("last_page", "copy-disc");
     return s;
 }
 
@@ -73,6 +75,8 @@ void save_settings(const AppSettings& settings, const std::filesystem::path& fil
     v.set("online", settings.online);
     v.set("add_to_library", settings.add_to_library);
     v.set("disc_image", settings.disc_image);
+    v.set("show_start_page", settings.show_start_page);
+    v.set("last_page", settings.last_page);
     std::error_code ec;
     std::filesystem::create_directories(file.parent_path(), ec);
     (void)v.save(file);
