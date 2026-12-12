@@ -61,7 +61,7 @@ constexpr std::array<Tab, kTabCount> kTabs{Tab::create, Tab::copy, Tab::burn, Ta
 
 /// Gives the index of a tab in kTabs. Tab::start gives 0; the callers do not use it.
 std::size_t tab_index(Tab tab) noexcept {
-    const auto* it = std::find(kTabs.begin(), kTabs.end(), tab);
+    const auto it = std::find(kTabs.begin(), kTabs.end(), tab);
     return it == kTabs.end() ? 0 : static_cast<std::size_t>(it - kTabs.begin());
 }
 
