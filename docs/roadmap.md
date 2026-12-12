@@ -173,6 +173,4 @@ Core has the DDP 2.00 fileset, the PQ sheet and the export of a mastered album (
 
 ## Open items
 
-- The product mark: core still has `ui::Product::ripper` with three chevrons. The suite brand gives Dub three ember flames (`#FF7A45`). Change the product in core, then change Dub.
-- The images in `docs/images` show the old name. Make them again after the change of the product mark.
 - macOS drive access is not in core at this time.

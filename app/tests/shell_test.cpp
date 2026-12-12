@@ -29,7 +29,7 @@ TEST(Shell, FindsEachPageFromItsKey) {
 
 /// Checks that the shell starts on the start page and that show makes only one page visible.
 TEST(Shell, ShowsOnePageAtATime) {
-    ui::Root root(ui::Theme::make(ui::Product::ripper, ui::Mode::light));
+    ui::Root root(ui::Theme::make(ui::Product::dub, ui::Mode::light));
     Shell shell(root, {}, true);
     EXPECT_EQ(shell.current(), Page::start);
     EXPECT_TRUE(shell.page(Page::start).visible());
@@ -43,7 +43,7 @@ TEST(Shell, ShowsOnePageAtATime) {
 /// Checks the File menu shortcuts: Ctrl+O, Ctrl+Shift+O and Ctrl+Q call their actions, and a key without an action is
 /// not used.
 TEST(Shell, CallsTheFileMenuShortcuts) {
-    ui::Root root(ui::Theme::make(ui::Product::ripper, ui::Mode::light));
+    ui::Root root(ui::Theme::make(ui::Product::dub, ui::Mode::light));
     int open = 0;
     int folder = 0;
     int quit = 0;
@@ -73,7 +73,7 @@ TEST(Shell, CallsTheFileMenuShortcuts) {
 
 /// Checks that the jobs rail shows "No jobs" with no job, and the name of a job.
 TEST(Shell, ShowsTheJob) {
-    ui::Root root(ui::Theme::make(ui::Product::ripper, ui::Mode::light));
+    ui::Root root(ui::Theme::make(ui::Product::dub, ui::Mode::light));
     Shell shell(root, {}, true);
     EXPECT_EQ(shell.job_text(), "No jobs");
     shell.set_job("Copy · Album", "Track 1 of 8", 0.1f);

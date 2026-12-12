@@ -51,7 +51,7 @@ TEST(MainWindow, ReadsAndRipsTheDemoDisc) {
     const auto dir = std::filesystem::temp_directory_path() / "dub_test_main_window";
     std::error_code ec;
     std::filesystem::remove_all(dir, ec);
-    ui::Root root(ui::Theme::make(ui::Product::ripper, ui::Mode::light));
+    ui::Root root(ui::Theme::make(ui::Product::dub, ui::Mode::light));
     PostQueue posts;
     AppSettings settings;
     settings.output_dir = dir;
@@ -96,7 +96,7 @@ TEST(MainWindow, ReadsAndRipsTheDemoDisc) {
 
 /// Checks that a status with a percentage shows a progress bar in its cell and other statuses do not.
 TEST(MainWindow, ShowsTrackProgressInTheStatus) {
-    ui::Root root(ui::Theme::make(ui::Product::ripper, ui::Mode::light));
+    ui::Root root(ui::Theme::make(ui::Product::dub, ui::Mode::light));
     PostQueue posts;
     AppSettings settings;
     settings.online = false;
@@ -124,7 +124,7 @@ TEST(MainWindow, RipsADiscImage) {
     const auto dir = std::filesystem::temp_directory_path() / "dub_test_main_window_image";
     std::error_code ec;
     std::filesystem::remove_all(dir, ec);
-    ui::Root root(ui::Theme::make(ui::Product::ripper, ui::Mode::light));
+    ui::Root root(ui::Theme::make(ui::Product::dub, ui::Mode::light));
     PostQueue posts;
     AppSettings settings;
     settings.output_dir = dir;
@@ -155,7 +155,7 @@ TEST(MainWindow, AddsTheRipToTheLibrary) {
     const auto dir = std::filesystem::temp_directory_path() / "dub_test_main_window_library";
     std::error_code ec;
     std::filesystem::remove_all(dir, ec);
-    ui::Root root(ui::Theme::make(ui::Product::ripper, ui::Mode::light));
+    ui::Root root(ui::Theme::make(ui::Product::dub, ui::Mode::light));
     PostQueue posts;
     AppSettings settings;
     settings.output_dir = dir;
@@ -194,7 +194,7 @@ TEST(MainWindow, SkipsTheLibraryWhenOff) {
     const auto dir = std::filesystem::temp_directory_path() / "dub_test_main_window_no_library";
     std::error_code ec;
     std::filesystem::remove_all(dir, ec);
-    ui::Root root(ui::Theme::make(ui::Product::ripper, ui::Mode::light));
+    ui::Root root(ui::Theme::make(ui::Product::dub, ui::Mode::light));
     PostQueue posts;
     AppSettings settings;
     settings.output_dir = dir;
@@ -221,7 +221,7 @@ TEST(MainWindow, WorksWithoutADatabase) {
     const auto dir = std::filesystem::temp_directory_path() / "dub_test_main_window_files_only";
     std::error_code ec;
     std::filesystem::remove_all(dir, ec);
-    ui::Root root(ui::Theme::make(ui::Product::ripper, ui::Mode::light));
+    ui::Root root(ui::Theme::make(ui::Product::dub, ui::Mode::light));
     PostQueue posts;
     AppSettings settings;
     settings.output_dir = dir;
@@ -254,7 +254,7 @@ TEST(MainWindow, ConnectsAndDisconnects) {
         config.file = file;
         ASSERT_TRUE(RipCatalog::open(db::Connection::open(config).value()).ok());
     }
-    ui::Root root(ui::Theme::make(ui::Product::ripper, ui::Mode::light));
+    ui::Root root(ui::Theme::make(ui::Product::dub, ui::Mode::light));
     PostQueue posts;
     AppSettings settings;
     settings.output_dir = dir;

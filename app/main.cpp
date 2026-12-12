@@ -87,7 +87,7 @@ app::CatalogOpener shared_opener() {
 
 /// Draws the window with the demo disc, without a window system, into a PNG file.
 int screenshot(const Args& a) {
-    ui::Root root(ui::Theme::make(ui::Product::ripper, a.dark ? ui::Mode::dark : ui::Mode::light));
+    ui::Root root(ui::Theme::make(ui::Product::dub, a.dark ? ui::Mode::dark : ui::Mode::light));
     std::mutex mutex;
     std::deque<std::function<void()>> posted;
     auto post = [&](std::function<void()> fn) {
@@ -159,7 +159,7 @@ int main(int argc, char** argv) {
     auto application = std::move(created).value();
     auto opened =
         application->open_window({std::string(dc::dub::program_name()), {1280, 800}, {900, 560}},
-                                 ui::Theme::make(ui::Product::ripper, a.dark ? ui::Mode::dark : ui::Mode::light));
+                                 ui::Theme::make(ui::Product::dub, a.dark ? ui::Mode::dark : ui::Mode::light));
     if (!opened.ok()) {
         std::fprintf(stderr, "deckcast-dub: %s\n", opened.error().message.c_str());
         return 1;
