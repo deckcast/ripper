@@ -1,6 +1,6 @@
 # CD-i authoring
 
-Dub makes CD-i titles (roadmap milestone 9). This document describes the part that is done: the project model, the project file, and the compile to a CD-i disc track. The code is in `libs/cdi` (target `dub_cdi`). The disc format comes from the clean-room description `dub/clean-room/cdi-format.md` in the project files.
+Dub makes CD-i titles (roadmap milestone 9). This document describes the parts that are done: the project model, the project file, the compile to a CD-i disc track, and the preview. The code is in `libs/cdi` (target `dub_cdi`). The disc format comes from the clean-room description `dub/clean-room/cdi-format.md` in the project files.
 
 ## 1 State
 
@@ -9,7 +9,8 @@ Dub makes CD-i titles (roadmap milestone 9). This document describes the part th
 | Project model and project file | Done |
 | Compile to a BIN/CUE disc image, with a rate check | Done |
 | Player program (OS-9/68000) | Not done. The disc holds a stand-in program that exits at once. Thus the disc does not play on a player yet |
-| Workspace and preview in the window program | Not done |
+| Preview engine (`CdiPreview`) | Done |
+| Workspace in the window program | Not done |
 | Burn | Not done. Use the CD writer of milestone 2 with the BIN/CUE image |
 
 ## 2 Project model
@@ -129,6 +130,17 @@ The first sector of each record. All numbers are big-endian.
 | 20 | n | Picture side data: for DYUV, the Y, U and V start values of each line (3 × height bytes); for CLUT7 and RL7, 128 colours of 3 bytes (R, G, B) |
 | 20 + n | m | Overlay side data: 128 colours of 3 bytes, when there is an overlay |
 
-## 7 Tests and benchmarks
+## 7 Preview
 
-`dub_cdi_tests` checks the project rules, the JSON round trip, the scene table bytes, and a compiled disc that the core CD-i reader reads back (label, player module, scene table, record sectors and the audio level). `dub_cdi_bench` has `BM_CdiCompileProject` (four DYUV scenes with 5 s of audio) and `BM_CdiFitPicture`.
+`CdiPreview` plays a compiled disc the way the player program will. Because it reads the disc and not the project, the author sees the losses of the CD-i codings.
+
+- `CdiPreview::open` reads the disc label, the scene table and the record of the first scene.
+- For each scene it reads the record, decodes the picture (DYUV, CLUT7 or RL7), puts the overlay on it (colour 0 is transparent), and decodes the audio to 16-bit samples. The window program plays `audio()` at `audio_rate()`.
+- `advance` moves the time. A scene ends at its hold time, or at the end of its audio when the hold time is 0. Then the end action occurs.
+- `click` tests the hotspots from the last to the first, so that the last hotspot is on top.
+- `frame` gives the screen at the current time. During a transition it mixes the picture of the scene before with the new picture (`cdi_transition_frame`).
+- `parse_cdi_scene_table` refuses a table with a bad header, too few bytes, or an action to a scene that does not exist.
+
+## 8 Tests and benchmarks
+
+`dub_cdi_tests` checks the project rules, the JSON round trip, the scene table bytes, and a compiled disc that the core CD-i reader reads back (label, player module, scene table, record sectors and the audio level). The preview tests play a compiled disc: the picture colours, the audio rate and length, the end of a scene, a dissolve, hotspots, quit, overlay transparency, each transition and bad scene tables. `dub_cdi_bench` has `BM_CdiCompileProject` (four DYUV scenes with 5 s of audio), `BM_CdiFitPicture`, `BM_CdiTransitionFrame` (dissolve, wipe and mosaic) and `BM_CdiPreviewLoadScene`.

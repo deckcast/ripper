@@ -6,6 +6,7 @@
 dub_add_library(cdi
   SOURCES
     src/cdi_compile.cpp
+    src/cdi_preview.cpp
     src/cdi_project.cpp
   DEPS
     deckcast::base

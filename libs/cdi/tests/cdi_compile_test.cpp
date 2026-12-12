@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 The DeckCast authors
 #include <deckcast/dub/cdi_compile.hpp>
+#include <deckcast/dub/cdi_preview.hpp>
 
 #include <deckcast/formats/cdi_audio.hpp>
 #include <deckcast/formats/os9_module.hpp>
@@ -17,19 +18,33 @@ namespace {
 /// Gives made-up pictures (a gradient) and audio (a sine) for any path.
 class FakeAssets final : public CdiAssetSource {
 public:
-    /// Gives a 640 × 480 gradient, or an error for "missing.png".
+    /// Gives a 640 × 480 gradient (384 × 280 for "overlay.png"), or an error for "missing.png".
     Result<CdiSourcePicture> picture(const std::string& path) override {
         if (path == "missing.png") {
             return fail(ErrorCode::not_found, "missing");
         }
-        CdiSourcePicture p{640, 480, {}};
-        p.rgb.resize(640 * 480 * 3);
-        for (u32 y = 0; y < 480; ++y) {
-            for (u32 x = 0; x < 640; ++x) {
-                const usize at = (static_cast<usize>(y) * 640 + x) * 3;
-                p.rgb[at] = static_cast<u8>(x * 255 / 639);
-                p.rgb[at + 1] = static_cast<u8>(y * 255 / 479);
-                p.rgb[at + 2] = path == "overlay.png" && x < 100 ? 255 : 64;
+        const bool ov = path == "overlay.png";
+        const u32 w = ov ? 384 : 640;
+        const u32 h = ov ? 280 : 480;
+        CdiSourcePicture p{w, h, {}};
+        p.rgb.resize(static_cast<usize>(w) * h * 3);
+        for (u32 y = 0; y < h; ++y) {
+            for (u32 x = 0; x < w; ++x) {
+                const usize at = (static_cast<usize>(y) * w + x) * 3;
+                p.rgb[at] = static_cast<u8>(x * 255 / (w - 1));
+                p.rgb[at + 1] = static_cast<u8>(y * 255 / (h - 1));
+                p.rgb[at + 2] = ov ? (x < 100 ? u8{255} : u8{160}) : u8{64};
+            }
+        }
+        if (ov) {
+            // A flat top-left corner, so that its colour (the transparent one) is only there.
+            for (u32 y = 0; y < 100; ++y) {
+                for (u32 x = 0; x < 100; ++x) {
+                    const usize at = (static_cast<usize>(y) * w + x) * 3;
+                    p.rgb[at] = 0;
+                    p.rgb[at + 1] = 0;
+                    p.rgb[at + 2] = 255;
+                }
             }
         }
         return p;
@@ -203,6 +218,143 @@ TEST(CdiCompile, FitKeepsAspect) {
     EXPECT_EQ(out[(140 * 384 + 192) * 3], 200);  // Centre: the picture.
     EXPECT_EQ(cdi_scene_record_name(11), "s012.rtf");
     EXPECT_EQ(cdi_cue_sheet("t.bin"), "FILE \"t.bin\" BINARY\n  TRACK 01 CDI/2352\n    INDEX 01 00:00:00\n");
+}
+
+/// Compiles the test project and opens it in the preview.
+std::unique_ptr<CdiPreview> open_preview(std::vector<u8>& image, CdiProject p = project()) {
+    FakeAssets assets;
+    fs::MemorySink sink(fs::kCdiRawSector);
+    auto r = compile_cdi_project(p, assets, sink);
+    EXPECT_TRUE(r.ok());
+    image = sink.take();
+    return nullptr;
+}
+
+/// Plays the compiled disc: the picture, the audio, the end action, a hotspot and quit.
+TEST(CdiPreview, PlaysTheCompiledDisc) {
+    auto p = project();
+    p.scenes[1].transition = CdiTransition::dissolve;
+    p.scenes[1].transition_ms = 1000;
+    p.scenes[1].on_end = {CdiActionKind::quit, ""};
+    std::vector<u8> image;
+    (void)open_preview(image, p);
+    fs::MemorySource source(std::move(image), fs::kCdiRawSector);
+    auto opened = CdiPreview::open(source);
+    ASSERT_TRUE(opened.ok()) << opened.error().message;
+    auto& pv = *opened.value();
+    EXPECT_EQ(pv.scene(), 0U);
+    EXPECT_EQ(pv.width(), 384U);
+    EXPECT_EQ(pv.height(), 280U);
+
+    // The DYUV picture is the fitted gradient: dark at the top left, red at the right, green at the bottom.
+    const auto& f = pv.frame();
+    ASSERT_EQ(f.size(), 384U * 280 * 3);
+    const auto px = [&](u32 x, u32 y, u32 c) { return f[(static_cast<usize>(y) * 384 + x) * 3 + c]; };
+    EXPECT_LT(px(2, 10, 0), 40);
+    EXPECT_GT(px(370, 140, 0), 200);
+    EXPECT_GT(px(192, 270, 1), 200);
+
+    // Level C mono audio, 2 s of it.
+    EXPECT_EQ(pv.audio_rate(), 18900U);
+    EXPECT_EQ(pv.audio_channels(), 1);
+    EXPECT_GE(pv.audio().size(), 2U * 18900);
+
+    // A click outside the hotspot does nothing; the end of the audio goes to the next scene.
+    auto miss = pv.click(200, 200);
+    ASSERT_TRUE(miss.ok());
+    EXPECT_FALSE(miss.value());
+    ASSERT_TRUE(pv.advance(2.5).ok());
+    EXPECT_EQ(pv.scene(), 1U);
+    EXPECT_EQ(pv.audio_rate(), 0U);
+
+    // The dissolve starts from the old picture and ends on the new one.
+    const auto start = pv.frame();
+    ASSERT_TRUE(pv.advance(0.5).ok());
+    const auto middle = pv.frame();
+    ASSERT_TRUE(pv.advance(0.49).ok());
+    EXPECT_NE(start, middle);
+    EXPECT_EQ(pv.scene(), 1U);
+
+    // The hotspot "back" goes to the previous scene.
+    auto hit = pv.click(15, 15);
+    ASSERT_TRUE(hit.ok());
+    EXPECT_TRUE(hit.value());
+    EXPECT_EQ(pv.scene(), 0U);
+
+    // Scene 0's hotspot goes to scene 1, whose hold ends with quit.
+    ASSERT_TRUE(pv.click(5, 5).ok());
+    EXPECT_EQ(pv.scene(), 1U);
+    ASSERT_TRUE(pv.advance(1.0).ok());
+    EXPECT_TRUE(pv.finished());
+}
+
+/// Checks the overlay: its transparent colour shows the picture, its other colour covers it.
+TEST(CdiPreview, OverlayTransparency) {
+    std::vector<u8> image;
+    (void)open_preview(image);
+    fs::MemorySource source(std::move(image), fs::kCdiRawSector);
+    auto opened = CdiPreview::open(source);
+    ASSERT_TRUE(opened.ok());
+    auto& pv = *opened.value();
+    ASSERT_TRUE(pv.go_to(1).ok());
+    const auto& f = pv.frame();
+    // The top-left 100 × 100 corner of the overlay has its transparent colour, so the menu
+    // picture (blue 64) shows there. Elsewhere the overlay covers the picture: blue 255 at x < 100
+    // and blue 160 to the right.
+    const auto px = [&](u32 x, u32 y, u32 c) { return f[(static_cast<usize>(y) * 384 + x) * 3 + c]; };
+    EXPECT_NEAR(px(50, 50, 2), 64, 12);
+    EXPECT_NEAR(px(50, 140, 2), 255, 12);
+    EXPECT_NEAR(px(300, 140, 2), 160, 16);
+}
+
+/// Checks each transition at its middle.
+TEST(CdiPreview, Transitions) {
+    const u32 w = 64;
+    const u32 h = 32;
+    const std::vector<u8> black(w * h * 3, 0);
+    const std::vector<u8> white(w * h * 3, 255);
+    std::vector<u8> out(w * h * 3);
+    const auto at = [&](u32 x, u32 y) { return out[(static_cast<usize>(y) * w + x) * 3]; };
+    cdi_transition_frame(0, 0.5, black, white, w, h, out);
+    EXPECT_EQ(at(0, 0), 255);
+    cdi_transition_frame(1, 0.5, black, white, w, h, out);
+    EXPECT_EQ(at(10, 10), 128);
+    cdi_transition_frame(2, 0.25, black, white, w, h, out);
+    EXPECT_EQ(at(0, 0), 0);
+    EXPECT_EQ(at(63, 0), 255);
+    cdi_transition_frame(3, 0.25, black, white, w, h, out);
+    EXPECT_EQ(at(0, 0), 255);
+    EXPECT_EQ(at(63, 0), 0);
+    cdi_transition_frame(4, 0.25, black, white, w, h, out);
+    EXPECT_EQ(at(0, 31), 255);
+    EXPECT_EQ(at(0, 0), 0);
+    cdi_transition_frame(5, 0.25, black, white, w, h, out);
+    EXPECT_EQ(at(0, 0), 255);
+    EXPECT_EQ(at(0, 31), 0);
+    cdi_transition_frame(6, 0.25, black, white, w, h, out);
+    EXPECT_EQ(at(5, 5), 0);
+    cdi_transition_frame(6, 0.75, black, white, w, h, out);
+    EXPECT_EQ(at(5, 5), 255);
+    cdi_transition_frame(2, 1.0, black, white, w, h, out);
+    EXPECT_EQ(at(0, 0), 255);
+}
+
+/// Refuses bad scene tables.
+TEST(CdiPreview, BadSceneTables) {
+    auto t = make_cdi_scene_table(project());
+    EXPECT_TRUE(parse_cdi_scene_table(t).ok());
+    EXPECT_FALSE(parse_cdi_scene_table(std::span<const u8>(t).first(20)).ok());
+    auto bad = t;
+    bad[0] = 'X';
+    EXPECT_FALSE(parse_cdi_scene_table(bad).ok());
+    bad = t;
+    bad[30] = 0;
+    bad[31] = 9;  // End target of scene 0: scene 9.
+    EXPECT_FALSE(parse_cdi_scene_table(bad).ok());
+    bad = t;
+    bad[8] = 0;
+    bad[9] = 5;  // First scene 5.
+    EXPECT_FALSE(parse_cdi_scene_table(bad).ok());
 }
 
 }  // namespace
