@@ -37,14 +37,29 @@ void set_env(const char* name, const std::string& value) {
 #endif
 }
 
+/// Gives an environment variable, or nothing when it is not set.
+std::optional<std::string> get_env(const char* name) {
+#ifdef _WIN32
+    char* buffer = nullptr;
+    std::size_t size = 0;
+    if (_dupenv_s(&buffer, &size, name) != 0 || buffer == nullptr) {
+        return std::nullopt;
+    }
+    std::string value(buffer);
+    std::free(buffer);
+    return value;
+#else
+    const char* value = std::getenv(name);
+    return value != nullptr ? std::optional<std::string>(value) : std::nullopt;
+#endif
+}
+
 /// Points the settings base to an empty temporary folder for one test, and sets it back after the test.
 class UserDirsTest : public ::testing::Test {
 protected:
     /// Makes the empty folder and sets the variable.
     void SetUp() override {
-        if (const char* old = std::getenv(kBaseVariable); old != nullptr) {
-            old_value_ = old;
-        }
+        old_value_ = get_env(kBaseVariable);
         base_ = std::filesystem::temp_directory_path() / "dub_test_user_dirs";
         std::error_code ec;
         std::filesystem::remove_all(base_, ec);
