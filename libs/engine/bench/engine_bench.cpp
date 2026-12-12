@@ -13,6 +13,7 @@
 #include <system_error>
 #include <vector>
 
+#include <deckcast/base/types.hpp>
 #include "deckcast/dub/disc_image.hpp"
 #include "deckcast/dub/gap_plan.hpp"
 #include "deckcast/dub/karaoke.hpp"
@@ -21,6 +22,10 @@
 #include "deckcast/dub/wav_writer.hpp"
 #include "emulated_disc.hpp"
 #include "raw_disc.hpp"
+
+using dc::s32;
+using dc::s64;
+using dc::u8;
 
 namespace {
 
@@ -52,7 +57,7 @@ private:
 /// Formats the times of a full 99-track table.
 void BM_FormatSectorTime99Tracks(benchmark::State& state) {
     for (auto _ : state) {
-        for (std::int64_t track = 0; track < 99; ++track) {
+        for (s64 track = 0; track < 99; ++track) {
             benchmark::DoNotOptimize(dub::format_sector_time(track * 3'333 + 17));
         }
     }
@@ -63,7 +68,7 @@ BENCHMARK(BM_FormatSectorTime99Tracks);
 /// Plans the files of a 99-track disc.
 void BM_PlanTrackFiles99Tracks(benchmark::State& state) {
     dc::cd::Toc toc;
-    std::vector<std::int32_t> pregaps;
+    std::vector<s32> pregaps;
     for (int i = 0; i < 99; ++i) {
         dc::cd::TocTrack t;
         t.number = i + 1;
@@ -81,7 +86,7 @@ BENCHMARK(BM_PlanTrackFiles99Tracks);
 /// Writes 10 s of CD audio to a WAV file, in blocks of 16 sectors as the rip gives them.
 void BM_WavWriter10Seconds(benchmark::State& state) {
     BenchDir dir("dub_bench_wav");
-    const std::vector<std::uint8_t> block(16 * 2352, 0x5A);
+    const std::vector<u8> block(16 * 2352, 0x5A);
     const int blocks = 10 * 75 / 16;
     for (auto _ : state) {
         auto writer = dub::WavWriter::create(dir.path() / "bench.wav");
@@ -90,7 +95,7 @@ void BM_WavWriter10Seconds(benchmark::State& state) {
         }
         benchmark::DoNotOptimize(writer.value().finish().ok());
     }
-    state.SetBytesProcessed(state.iterations() * blocks * static_cast<std::int64_t>(block.size()));
+    state.SetBytesProcessed(state.iterations() * blocks * static_cast<s64>(block.size()));
 }
 BENCHMARK(BM_WavWriter10Seconds)->Unit(benchmark::kMillisecond);
 
@@ -120,12 +125,12 @@ void BM_RipAlbum10Seconds(benchmark::State& state) {
 BENCHMARK(BM_RipAlbum10Seconds)->Arg(0)->Arg(1)->Unit(benchmark::kMillisecond);
 
 /// The sectors of one minute.
-constexpr std::int32_t kMinute = 60 * 75;
+constexpr s32 kMinute = 60 * 75;
 
 /// Makes a TOC of one minute with three audio tracks.
 dc::cd::Toc minute_toc(bool audio) {
     dc::cd::Toc toc;
-    for (const std::int32_t lba : {0, 1500, 3000}) {
+    for (const s32 lba : {0, 1500, 3000}) {
         dc::cd::TocTrack t;
         t.number = static_cast<int>(toc.tracks.size()) + 1;
         t.lba = lba;
@@ -151,7 +156,7 @@ void BM_RipCdgMinute(benchmark::State& state) {
     for (auto _ : state) {
         benchmark::DoNotOptimize(dub::rip_cdg(disc, toc, format, files, outputs, settings));
     }
-    state.SetItemsProcessed(static_cast<std::int64_t>(state.iterations()) * kMinute);
+    state.SetItemsProcessed(static_cast<s64>(state.iterations()) * kMinute);
 }
 BENCHMARK(BM_RipCdgMinute)->Unit(benchmark::kMillisecond);
 
@@ -167,7 +172,7 @@ void BM_RipImageMinute(benchmark::State& state) {
     for (auto _ : state) {
         benchmark::DoNotOptimize(dub::rip_image(disc, info, {}, settings));
     }
-    state.SetBytesProcessed(static_cast<std::int64_t>(state.iterations()) * kMinute * 2352);
+    state.SetBytesProcessed(static_cast<s64>(state.iterations()) * kMinute * 2352);
 }
 BENCHMARK(BM_RipImageMinute)->Unit(benchmark::kMillisecond);
 

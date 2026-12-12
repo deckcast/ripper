@@ -7,6 +7,7 @@
 /// An emulated disc for raw reads: sectors with a known content, a sub-channel with CD+G packs, and
 /// sectors that read wrong or fail. The image and CD+G tests and benchmarks use it.
 
+#include <deckcast/base/types.hpp>
 #include <deckcast/cd/cdg.hpp>
 #include <deckcast/dub/raw_reader.hpp>
 
@@ -17,23 +18,23 @@
 namespace dc::dub::test {
 
 /// Gives byte i of the emulated sector lba: a pattern that differs for each sector.
-inline std::uint8_t sector_byte(std::int32_t lba, std::size_t i) {
-    return static_cast<std::uint8_t>((static_cast<std::size_t>(lba) * 7U + i * 13U + (i >> 8U)) & 0xFFU);
+inline u8 sector_byte(s32 lba, usize i) {
+    return static_cast<u8>((static_cast<usize>(lba) * 7U + i * 13U + (i >> 8U)) & 0xFFU);
 }
 
 /// Makes CD+G packs for sectors sectors: each pack is a graphics pack with a counter in its data and
 /// good parity, or (each fifth pack) an empty pack of zeros.
-inline std::vector<std::uint8_t> make_cdg_packs(std::int32_t sectors) {
-    std::vector<std::uint8_t> packs(static_cast<std::size_t>(sectors) * cd::subchannel_sector_bytes, 0);
-    for (std::size_t p = 0; p < packs.size() / cd::cdg_pack_bytes; ++p) {
+inline std::vector<u8> make_cdg_packs(s32 sectors) {
+    std::vector<u8> packs(static_cast<usize>(sectors) * cd::subchannel_sector_bytes, 0);
+    for (usize p = 0; p < packs.size() / cd::cdg_pack_bytes; ++p) {
         if (p % 5 == 4) {
             continue;
         }
-        auto pack = std::span<std::uint8_t>(packs).subspan(p * cd::cdg_pack_bytes, cd::cdg_pack_bytes);
+        auto pack = std::span<u8>(packs).subspan(p * cd::cdg_pack_bytes, cd::cdg_pack_bytes);
         pack[0] = cd::cdg_command;
         pack[1] = 6;  // Tile block.
-        for (std::size_t i = 4; i < 20; ++i) {
-            pack[i] = static_cast<std::uint8_t>((p * 3 + i) & 0x3FU);
+        for (usize i = 4; i < 20; ++i) {
+            pack[i] = static_cast<u8>((p * 3 + i) & 0x3FU);
         }
         cd::cdg_add_parity(pack);
     }
@@ -44,25 +45,25 @@ inline std::vector<std::uint8_t> make_cdg_packs(std::int32_t sectors) {
 class RawDisc final : public RawSectorReader {
 public:
     /// Makes a disc of sectors sectors from LBA 0. The main data of each sector is sector_byte().
-    explicit RawDisc(std::int32_t sectors) : sectors_(sectors), sub_(static_cast<std::size_t>(sectors) * 96, 0) {}
+    explicit RawDisc(s32 sectors) : sectors_(sectors), sub_(static_cast<usize>(sectors) * 96, 0) {}
 
     /// Sets the first bytes of a sector, for example a sync pattern and a mode byte.
-    void set_header(std::int32_t lba, std::vector<std::uint8_t> header) { headers_[lba] = std::move(header); }
+    void set_header(s32 lba, std::vector<u8> header) { headers_[lba] = std::move(header); }
 
     /// Sets the raw sub-channel of all sectors (96 bytes each). raw reads give it; rw reads give rw.
-    void set_subchannel(std::vector<std::uint8_t> raw, std::vector<std::uint8_t> rw = {}) {
+    void set_subchannel(std::vector<u8> raw, std::vector<u8> rw = {}) {
         sub_ = std::move(raw);
         rw_ = std::move(rw);
     }
 
     /// Makes the next times reads of lba give wrong main data.
-    void wrong_reads(std::int32_t lba, int times) { wrong_[lba] = times; }
+    void wrong_reads(s32 lba, int times) { wrong_[lba] = times; }
 
     /// Makes the next times reads of lba give a wrong sub-channel.
-    void wrong_subchannel(std::int32_t lba, int times) { wrong_sub_[lba] = times; }
+    void wrong_subchannel(s32 lba, int times) { wrong_sub_[lba] = times; }
 
     /// Makes each read that includes lba fail.
-    void fail_always(std::int32_t lba) { failing_[lba] = true; }
+    void fail_always(s32 lba) { failing_[lba] = true; }
 
     /// Makes reads with the raw sub-channel fail, as on a drive that does not support them.
     void refuse_raw_subchannel() { refuse_raw_ = true; }
@@ -71,9 +72,9 @@ public:
     [[nodiscard]] int reads() const noexcept { return reads_; }
 
     /// Gives the main data of a sector as it is on the disc.
-    [[nodiscard]] std::vector<std::uint8_t> sector(std::int32_t lba) const {
-        std::vector<std::uint8_t> out(cd::sector_bytes);
-        for (std::size_t i = 0; i < out.size(); ++i) {
+    [[nodiscard]] std::vector<u8> sector(s32 lba) const {
+        std::vector<u8> out(cd::sector_bytes);
+        for (usize i = 0; i < out.size(); ++i) {
             out[i] = sector_byte(lba, i);
         }
         if (auto h = headers_.find(lba); h != headers_.end()) {
@@ -83,8 +84,7 @@ public:
     }
 
     /// Fills the sectors, and applies the wrong reads and the failures.
-    Result<void> read_raw(std::int32_t lba, std::uint32_t count, cd::SubchannelMode subchannel,
-                          std::span<std::uint8_t> out) override {
+    Result<void> read_raw(s32 lba, u32 count, cd::SubchannelMode subchannel, std::span<u8> out) override {
         ++reads_;
         if (refuse_raw_ && subchannel == cd::SubchannelMode::raw) {
             return fail(ErrorCode::io, "Invalid field in CDB");
@@ -92,28 +92,28 @@ public:
         if (subchannel == cd::SubchannelMode::rw && rw_.empty()) {
             return fail(ErrorCode::io, "Invalid field in CDB");
         }
-        const std::size_t size = raw_sector_size(subchannel);
-        for (std::uint32_t i = 0; i < count; ++i) {
-            const std::int32_t s = lba + static_cast<std::int32_t>(i);
+        const usize size = raw_sector_size(subchannel);
+        for (u32 i = 0; i < count; ++i) {
+            const s32 s = lba + static_cast<s32>(i);
             if (s < 0 || s >= sectors_ || failing_.count(s) != 0) {
                 return fail(ErrorCode::io, "Unrecovered read error");
             }
         }
-        for (std::uint32_t i = 0; i < count; ++i) {
-            const std::int32_t s = lba + static_cast<std::int32_t>(i);
+        for (u32 i = 0; i < count; ++i) {
+            const s32 s = lba + static_cast<s32>(i);
             auto main = sector(s);
             if (auto w = wrong_.find(s); w != wrong_.end() && w->second != 0) {
                 main[100] ^= 0x55U;
-                main[200] = static_cast<std::uint8_t>(reads_);
+                main[200] = static_cast<u8>(reads_);
                 if (w->second > 0) {
                     --w->second;
                 }
             }
-            std::uint8_t* at = out.data() + std::size_t{i} * size;
+            u8* at = out.data() + usize{i} * size;
             std::memcpy(at, main.data(), main.size());
             if (subchannel != cd::SubchannelMode::none) {
                 const auto& source = subchannel == cd::SubchannelMode::rw ? rw_ : sub_;
-                std::memcpy(at + cd::sector_bytes, source.data() + static_cast<std::size_t>(s) * 96, 96);
+                std::memcpy(at + cd::sector_bytes, source.data() + static_cast<usize>(s) * 96, 96);
                 if (auto w = wrong_sub_.find(s); w != wrong_sub_.end() && w->second != 0) {
                     at[cd::sector_bytes + 30] ^= 0x15U;
                     if (w->second > 0) {
@@ -126,13 +126,13 @@ public:
     }
 
 private:
-    std::int32_t sectors_;
-    std::vector<std::uint8_t> sub_;
-    std::vector<std::uint8_t> rw_;
-    std::map<std::int32_t, std::vector<std::uint8_t>> headers_;
-    std::map<std::int32_t, int> wrong_;
-    std::map<std::int32_t, int> wrong_sub_;
-    std::map<std::int32_t, bool> failing_;
+    s32 sectors_;
+    std::vector<u8> sub_;
+    std::vector<u8> rw_;
+    std::map<s32, std::vector<u8>> headers_;
+    std::map<s32, int> wrong_;
+    std::map<s32, int> wrong_sub_;
+    std::map<s32, bool> failing_;
     bool refuse_raw_{false};
     int reads_{0};
 };

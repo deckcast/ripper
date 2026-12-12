@@ -8,6 +8,7 @@
 /// disc search. The methods are in core (deckcast/cd/offset.hpp).
 
 #include <deckcast/base/result.hpp>
+#include <deckcast/base/types.hpp>
 #include <deckcast/cd/offset.hpp>
 #include <deckcast/cd/ripper.hpp>
 #include <deckcast/dub/accuraterip_db.hpp>
@@ -37,15 +38,15 @@ inline constexpr std::chrono::hours kDriveOffsetsMaxAge{24 * 7};
                                                                       std::chrono::hours max_age = kDriveOffsetsMaxAge);
 
 /// Finds the read offset correction of a drive in the list, from its INQUIRY data.
-[[nodiscard]] std::optional<std::int32_t> drive_offset_of(const std::vector<cd::DriveOffset>& list,
-                                                          const cd::DriveIdentity& drive);
+[[nodiscard]] std::optional<s32> drive_offset_of(const std::vector<cd::DriveOffset>& list,
+                                                 const cd::DriveIdentity& drive);
 
 /// Finds the read offset of the drive with a key disc: a disc that AccurateRip has. The reader must
 /// not correct the offset. A disc that AccurateRip does not have gives no votes. Add the votes of
 /// two or more discs to a cd::OffsetFinder.
 [[nodiscard]] Result<std::vector<cd::OffsetVote>> detect_offset_with_disc(cd::SectorReader& reader, const cd::Toc& toc,
                                                                           const AccurateRipData& accuraterip,
-                                                                          std::int32_t range = cd::offset_search_range);
+                                                                          s32 range = cd::offset_search_range);
 
 /// The result of the key discs of a drive so far.
 struct KeyDiscResult {

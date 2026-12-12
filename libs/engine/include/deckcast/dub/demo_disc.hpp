@@ -7,6 +7,7 @@
 /// A demo disc with made-up audio: the window program shows it with --demo, so that people can try
 /// the program and make screenshots without a CD drive. The UI tests use it too.
 
+#include <deckcast/base/types.hpp>
 #include <deckcast/cd/ripper.hpp>
 #include <deckcast/dub/album.hpp>
 #include <deckcast/dub/disc.hpp>
@@ -33,16 +34,14 @@ public:
     explicit DemoSectorReader(int delay_us = 0) : delay_us_(delay_us) {}
 
     /// Fills the sectors with the tone of their track.
-    [[nodiscard]] Result<void> read(std::int32_t lba, std::uint32_t count, std::span<std::uint8_t> audio,
-                                    std::span<std::uint8_t> c2) override;
+    [[nodiscard]] Result<void> read(s32 lba, u32 count, std::span<u8> audio, std::span<u8> c2) override;
 
     /// Tells that the demo disc gives C2 pointers (always zero).
     [[nodiscard]] bool has_c2() const noexcept override { return true; }
 
     /// Fills the sectors with the tone, and the sub-channel with the interleaved CD+G packs (raw
     /// reads) or the packs (rw reads).
-    [[nodiscard]] Result<void> read_raw(std::int32_t lba, std::uint32_t count, cd::SubchannelMode subchannel,
-                                        std::span<std::uint8_t> out) override;
+    [[nodiscard]] Result<void> read_raw(s32 lba, u32 count, cd::SubchannelMode subchannel, std::span<u8> out) override;
 
 private:
     int delay_us_;

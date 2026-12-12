@@ -3,6 +3,7 @@
 
 #include <gtest/gtest.h>
 
+#include <deckcast/base/types.hpp>
 #include <deckcast/formats/cue.hpp>
 
 #include "deckcast/dub/cue_sheet.hpp"
@@ -21,7 +22,7 @@ std::vector<CueTrackFile> make_files(GapMode mode, AlbumMetadata& album) {
     }
     toc.leadout = 30000;
     toc.tracks[1].pre_emphasis = true;
-    const std::vector<std::int32_t> pregaps{0, 150, 300};
+    const std::vector<s32> pregaps{0, 150, 300};
     album = empty_album(1, 3);
     album.artist = "Ann \"A\" Artist";
     album.title = "Album";

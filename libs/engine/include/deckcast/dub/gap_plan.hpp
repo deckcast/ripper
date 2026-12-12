@@ -8,6 +8,8 @@
 
 #include <deckcast/cd/toc.hpp>
 
+#include <deckcast/base/types.hpp>
+
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -32,22 +34,21 @@ enum class GapMode {
 
 /// The sectors of the file of one track.
 struct TrackFile {
-    std::size_t toc_index{0};  ///< The index of the track in Toc::tracks.
-    int number{0};             ///< The track number.
-    std::int32_t first{0};     ///< The first sector of the file.
-    std::int32_t end{0};       ///< The sector after the last sector of the file.
-    std::int32_t index1{0};    ///< The sector of index 1 (the TOC start of the track).
-    std::int32_t pregap{0};    ///< The pregap of the track, in sectors.
+    usize toc_index{0};  ///< The index of the track in Toc::tracks.
+    int number{0};       ///< The track number.
+    s32 first{0};        ///< The first sector of the file.
+    s32 end{0};          ///< The sector after the last sector of the file.
+    s32 index1{0};       ///< The sector of index 1 (the TOC start of the track).
+    s32 pregap{0};       ///< The pregap of the track, in sectors.
 
     /// Gives the number of sectors of the file.
-    [[nodiscard]] std::int32_t sectors() const noexcept { return end - first; }
+    [[nodiscard]] s32 sectors() const noexcept { return end - first; }
 };
 
 /// Makes the file plan of the audio tracks of a disc. pregaps has one value for each audio track
 /// (in the order of Toc::audio_tracks()), the sectors of index 0 before index 1. The pregap of the
 /// first audio track is not used: audio before it (a hidden track) is in no file. A missing or
 /// wrong pregap counts as 0. The files are in track order and do not overlap.
-[[nodiscard]] std::vector<TrackFile> plan_track_files(const cd::Toc& toc, std::span<const std::int32_t> pregaps,
-                                                      GapMode mode);
+[[nodiscard]] std::vector<TrackFile> plan_track_files(const cd::Toc& toc, std::span<const s32> pregaps, GapMode mode);
 
 }  // namespace dc::dub

@@ -3,6 +3,8 @@
 
 #include "deckcast/dub/accuraterip_db.hpp"
 
+#include <deckcast/base/types.hpp>
+
 #include <cstdint>
 #include <span>
 #include <string>
@@ -25,7 +27,7 @@ Result<AccurateRipData> fetch_accuraterip(net::HttpClient& http, const cd::Accur
     if (r.status != 200) {
         return fail(ErrorCode::io, "The AccurateRip server gave HTTP status " + std::to_string(r.status));
     }
-    const std::span<const std::uint8_t> bytes(reinterpret_cast<const std::uint8_t*>(r.body.data()), r.body.size());
+    const std::span<const u8> bytes(reinterpret_cast<const u8*>(r.body.data()), r.body.size());
     auto entries = cd::parse_accuraterip(bytes);
     if (!entries.ok()) {
         return entries.error();

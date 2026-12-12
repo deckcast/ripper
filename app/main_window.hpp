@@ -9,6 +9,7 @@
 /// the rip run on a worker thread; their results come back to the UI thread through the post function.
 
 #include <deckcast/base/about.hpp>
+#include <deckcast/base/types.hpp>
 #include <deckcast/dub/album.hpp>
 #include <deckcast/dub/rip_catalog.hpp>
 #include <deckcast/dub/rip_session.hpp>
@@ -167,7 +168,7 @@ private:
     /// Shows the disc that the worker read, or the error.
     void apply_loaded(Result<LoadedDisc> loaded);
     /// Uses the release at an index of the release list, or CD-TEXT for the last item.
-    void choose_release(std::size_t index);
+    void choose_release(usize index);
     /// Puts the album data into the fields.
     void show_album();
     /// Makes the rows of the track table again.

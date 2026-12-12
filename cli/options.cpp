@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 The DeckCast authors
 
+#include <deckcast/base/types.hpp>
+
 #include "options.hpp"
 
 #include <charconv>
@@ -131,7 +133,7 @@ std::string usage() {
 Result<Options> parse_options(const std::vector<std::string>& args) {
     Options o;
     o.settings.output_dir = ".";
-    std::size_t i = 0;
+    usize i = 0;
     if (!args.empty() && !args[0].starts_with("-")) {
         const auto& c = args[0];
         if (c == "rip") {
@@ -216,7 +218,7 @@ Result<Options> parse_options(const std::vector<std::string>& args) {
             if (!n.ok()) {
                 return n.error();
             }
-            o.settings.bit_rate = std::int64_t{n.value()} * 1000;
+            o.settings.bit_rate = s64{n.value()} * 1000;
         } else if (a == "--pattern") {
             auto v = value(a);
             if (!v.ok()) {

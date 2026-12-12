@@ -9,6 +9,8 @@
 
 #include <deckcast/base/result.hpp>
 
+#include <deckcast/base/types.hpp>
+
 #include <array>
 #include <cstdint>
 #include <cstdio>
@@ -36,14 +38,14 @@ public:
 
     /// Adds audio bytes: 16-bit little-endian stereo samples, as the CD gives them. It fails with io
     /// for a write error, and with invalid_argument when the file would become larger than 4 GiB.
-    [[nodiscard]] Result<void> write(std::span<const std::uint8_t> audio);
+    [[nodiscard]] Result<void> write(std::span<const u8> audio);
 
     /// Writes the sizes into the header, closes the file and gives it its name. A file with the same
     /// name is replaced. An odd number of bytes or a part of a sample frame gives invalid_argument.
     [[nodiscard]] Result<void> finish();
 
     /// Gives the number of audio bytes so far.
-    [[nodiscard]] std::uint64_t bytes() const noexcept { return bytes_; }
+    [[nodiscard]] u64 bytes() const noexcept { return bytes_; }
 
     /// Gives the final name of the file.
     [[nodiscard]] const std::filesystem::path& path() const noexcept { return file_; }
@@ -57,10 +59,10 @@ private:
 
     std::filesystem::path file_;
     std::FILE* handle_{nullptr};
-    std::uint64_t bytes_{0};
+    u64 bytes_{0};
 };
 
 /// Makes the 44-byte header of a WAV file of CD audio with data_bytes of audio.
-[[nodiscard]] std::array<std::uint8_t, 44> cd_wav_header(std::uint32_t data_bytes) noexcept;
+[[nodiscard]] std::array<u8, 44> cd_wav_header(u32 data_bytes) noexcept;
 
 }  // namespace dc::dub

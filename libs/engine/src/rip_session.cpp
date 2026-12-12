@@ -3,6 +3,7 @@
 
 #include "deckcast/dub/rip_session.hpp"
 
+#include <deckcast/base/types.hpp>
 #include <deckcast/cd/crc.hpp>
 #include <deckcast/cd/mmc.hpp>
 #include <deckcast/cd/offset.hpp>
@@ -28,7 +29,7 @@ namespace dc::dub {
 
 namespace {
 
-constexpr std::int64_t kSectorBytes = static_cast<std::int64_t>(cd::sector_bytes);
+constexpr s64 kSectorBytes = static_cast<s64>(cd::sector_bytes);
 
 /// Gives the time now in UTC as "YYYY-MM-DD HH:MM:SS UTC".
 std::string utc_now() {
@@ -71,7 +72,7 @@ Result<void> write_text(const std::filesystem::path& file, const std::string& te
 /// The output file of one track while the rip runs.
 struct FileState {
     TrackResult result;
-    std::size_t audio_index{0};  ///< The position of the track in the audio tracks.
+    usize audio_index{0};  ///< The position of the track in the audio tracks.
     std::optional<WavWriter> writer;
     cd::Crc32 crc;
     cd::Crc32SkipZero crc_skip_zero;
@@ -82,7 +83,7 @@ struct FileState {
 class Router {
 public:
     /// The audio that is in no file, from its first byte. Kept only when keep_dropped is true.
-    using Dropped = std::vector<std::pair<std::int64_t, std::vector<std::uint8_t>>>;
+    using Dropped = std::vector<std::pair<s64, std::vector<u8>>>;
 
     /// Takes the files, in disc order. With keep_dropped, it keeps the audio that is in no file.
     explicit Router(std::vector<FileState>& files, bool keep_dropped = false)
@@ -92,17 +93,17 @@ public:
     [[nodiscard]] Dropped& dropped() noexcept { return dropped_; }
 
     /// Sets the stream position to the start of a sector.
-    void seek(std::int32_t lba) { position_ = std::int64_t{lba} * kSectorBytes; }
+    void seek(s32 lba) { position_ = s64{lba} * kSectorBytes; }
 
     /// Writes the bytes at the stream position to the files that hold them, and finishes each file
     /// whose end the position reaches.
-    Result<void> write(std::span<const std::uint8_t> data) {
+    Result<void> write(std::span<const u8> data) {
         while (!data.empty()) {
             FileState* target = nullptr;
-            std::int64_t limit = position_ + static_cast<std::int64_t>(data.size());
+            s64 limit = position_ + static_cast<s64>(data.size());
             for (auto& f : files_) {
-                const std::int64_t first = std::int64_t{f.result.plan.first} * kSectorBytes;
-                const std::int64_t end = std::int64_t{f.result.plan.end} * kSectorBytes;
+                const s64 first = s64{f.result.plan.first} * kSectorBytes;
+                const s64 end = s64{f.result.plan.end} * kSectorBytes;
                 if (position_ >= first && position_ < end) {
                     target = &f;
                     limit = std::min(limit, end);
@@ -112,21 +113,21 @@ public:
                     limit = std::min(limit, first);
                 }
             }
-            const auto count = static_cast<std::size_t>(limit - position_);
+            const auto count = static_cast<usize>(limit - position_);
             const auto part = data.first(count);
             if (target != nullptr) {
                 if (auto ok = append(*target, part); !ok.ok()) {
                     return ok;
                 }
-                if (limit == std::int64_t{target->result.plan.end} * kSectorBytes) {
+                if (limit == s64{target->result.plan.end} * kSectorBytes) {
                     if (auto ok = finish(*target); !ok.ok()) {
                         return ok;
                     }
                 }
             } else if (keep_dropped_) {
                 if (dropped_.empty() ||
-                    dropped_.back().first + static_cast<std::int64_t>(dropped_.back().second.size()) != position_) {
-                    dropped_.emplace_back(position_, std::vector<std::uint8_t>{});
+                    dropped_.back().first + static_cast<s64>(dropped_.back().second.size()) != position_) {
+                    dropped_.emplace_back(position_, std::vector<u8>{});
                 }
                 dropped_.back().second.insert(dropped_.back().second.end(), part.begin(), part.end());
             }
@@ -160,7 +161,7 @@ public:
 
 private:
     /// Adds bytes to the file of a track and to its CRCs.
-    static Result<void> append(FileState& f, std::span<const std::uint8_t> data) {
+    static Result<void> append(FileState& f, std::span<const u8> data) {
         if (!f.writer) {
             auto made = WavWriter::create(f.result.wav);
             if (!made.ok()) {
@@ -176,7 +177,7 @@ private:
     std::vector<FileState>& files_;
     bool keep_dropped_;
     Dropped dropped_;
-    std::int64_t position_{0};
+    s64 position_{0};
 };
 
 /// The audio of the disc after the rip, from the WAV files and the audio that is in no file. The
@@ -187,14 +188,14 @@ public:
     DiscAudio(std::vector<FileState>& files, Router::Dropped& dropped) : files_(files), dropped_(dropped) {}
 
     /// Reads bytes at a position. Bytes that are in no file and were not kept are 0.
-    Result<void> read(std::int64_t position, std::span<std::uint8_t> out) {
-        std::fill(out.begin(), out.end(), std::uint8_t{0});
-        const std::int64_t end = position + static_cast<std::int64_t>(out.size());
+    Result<void> read(s64 position, std::span<u8> out) {
+        std::fill(out.begin(), out.end(), u8{0});
+        const s64 end = position + static_cast<s64>(out.size());
         for (const auto& f : files_) {
-            const std::int64_t first = std::int64_t{f.result.plan.first} * kSectorBytes;
-            const std::int64_t last = std::int64_t{f.result.plan.end} * kSectorBytes;
-            const std::int64_t a = std::max(first, position);
-            const std::int64_t b = std::min(last, end);
+            const s64 first = s64{f.result.plan.first} * kSectorBytes;
+            const s64 last = s64{f.result.plan.end} * kSectorBytes;
+            const s64 a = std::max(first, position);
+            const s64 b = std::min(last, end);
             if (a >= b) {
                 continue;
             }
@@ -206,8 +207,8 @@ public:
             }
         }
         for (const auto& [first, data] : dropped_) {
-            const std::int64_t a = std::max(first, position);
-            const std::int64_t b = std::min(first + static_cast<std::int64_t>(data.size()), end);
+            const s64 a = std::max(first, position);
+            const s64 b = std::min(first + static_cast<s64>(data.size()), end);
             if (a < b) {
                 std::copy_n(data.begin() + (a - first), b - a, out.begin() + (a - position));
             }
@@ -216,10 +217,10 @@ public:
     }
 
     /// Adds (XOR) a 16-bit little-endian value to the word at a position.
-    Result<void> add_word(std::int64_t position, std::uint16_t value) {
+    Result<void> add_word(s64 position, u16 value) {
         for (const auto& f : files_) {
-            const std::int64_t first = std::int64_t{f.result.plan.first} * kSectorBytes;
-            const std::int64_t last = std::int64_t{f.result.plan.end} * kSectorBytes;
+            const s64 first = s64{f.result.plan.first} * kSectorBytes;
+            const s64 last = s64{f.result.plan.end} * kSectorBytes;
             if (position < first || position + 2 > last) {
                 continue;
             }
@@ -228,8 +229,8 @@ public:
             std::array<char, 2> word{};
             io.seekg(at);
             io.read(word.data(), 2);
-            word[0] = static_cast<char>(static_cast<std::uint8_t>(word[0]) ^ (value & 0xFFU));
-            word[1] = static_cast<char>(static_cast<std::uint8_t>(word[1]) ^ (value >> 8U));
+            word[0] = static_cast<char>(static_cast<u8>(word[0]) ^ (value & 0xFFU));
+            word[1] = static_cast<char>(static_cast<u8>(word[1]) ^ (value >> 8U));
             io.seekp(at);
             io.write(word.data(), 2);
             if (!io) {
@@ -238,17 +239,17 @@ public:
             return {};
         }
         for (auto& [first, data] : dropped_) {
-            if (position >= first && position + 2 <= first + static_cast<std::int64_t>(data.size())) {
-                const auto i = static_cast<std::size_t>(position - first);
-                data[i] = static_cast<std::uint8_t>(data[i] ^ (value & 0xFFU));
-                data[i + 1] = static_cast<std::uint8_t>(data[i + 1] ^ (value >> 8U));
+            if (position >= first && position + 2 <= first + static_cast<s64>(data.size())) {
+                const auto i = static_cast<usize>(position - first);
+                data[i] = static_cast<u8>(data[i] ^ (value & 0xFFU));
+                data[i + 1] = static_cast<u8>(data[i + 1] ^ (value >> 8U));
             }
         }
         return {};
     }
 
 private:
-    static constexpr std::int64_t kWavHeader = 44;
+    static constexpr s64 kWavHeader = 44;
     std::vector<FileState>& files_;
     Router::Dropped& dropped_;
 };
@@ -259,25 +260,25 @@ Result<void> recalculate(DiscAudio& audio, std::vector<FileState>& files, const 
                          const std::optional<AccurateRipData>& accuraterip) {
     const auto& toc = disc.toc;
     const auto tracks = toc.audio_tracks();
-    std::vector<std::uint8_t> buffer(256 * cd::sector_bytes);
+    std::vector<u8> buffer(256 * cd::sector_bytes);
     // Gives the bytes of a range to a function, part by part.
-    const auto each_part = [&](std::int64_t first, std::int64_t end, const auto& use) -> Result<void> {
-        for (std::int64_t p = first; p < end;) {
-            const auto n = static_cast<std::size_t>(std::min<std::int64_t>(end - p, std::ssize(buffer)));
-            const auto part = std::span<std::uint8_t>(buffer).first(n);
+    const auto each_part = [&](s64 first, s64 end, const auto& use) -> Result<void> {
+        for (s64 p = first; p < end;) {
+            const auto n = static_cast<usize>(std::min<s64>(end - p, std::ssize(buffer)));
+            const auto part = std::span<u8>(buffer).first(n);
             if (auto ok = audio.read(p, part); !ok.ok()) {
                 return ok;
             }
-            use(std::span<const std::uint8_t>(part));
-            p += static_cast<std::int64_t>(n);
+            use(std::span<const u8>(part));
+            p += static_cast<s64>(n);
         }
         return {};
     };
     for (auto& f : files) {
         cd::Crc32 crc;
         cd::Crc32SkipZero crc_skip_zero;
-        auto ok = each_part(std::int64_t{f.result.plan.first} * kSectorBytes,
-                            std::int64_t{f.result.plan.end} * kSectorBytes, [&](std::span<const std::uint8_t> part) {
+        auto ok = each_part(s64{f.result.plan.first} * kSectorBytes, s64{f.result.plan.end} * kSectorBytes,
+                            [&](std::span<const u8> part) {
                                 crc.update(part);
                                 crc_skip_zero.update(part);
                             });
@@ -288,14 +289,13 @@ Result<void> recalculate(DiscAudio& audio, std::vector<FileState>& files, const 
         f.result.file_crc32_skip_zero = crc_skip_zero.value();
 
         auto& rip = f.result.rip;
-        const std::size_t index = f.result.plan.toc_index;
-        const std::int64_t first = std::int64_t{rip.first_lba} * kSectorBytes;
-        const std::int64_t bytes = std::int64_t{rip.sectors} * kSectorBytes;
-        cd::AccurateRipChecksum checksum(static_cast<std::uint64_t>(bytes / 4), index == tracks.front(),
-                                         index == tracks.back());
+        const usize index = f.result.plan.toc_index;
+        const s64 first = s64{rip.first_lba} * kSectorBytes;
+        const s64 bytes = s64{rip.sectors} * kSectorBytes;
+        cd::AccurateRipChecksum checksum(static_cast<u64>(bytes / 4), index == tracks.front(), index == tracks.back());
         cd::Crc32 rip_crc;
         cd::Crc32SkipZero rip_crc_skip_zero;
-        ok = each_part(first, first + bytes, [&](std::span<const std::uint8_t> part) {
+        ok = each_part(first, first + bytes, [&](std::span<const u8> part) {
             checksum.update(part);
             rip_crc.update(part);
             rip_crc_skip_zero.update(part);
@@ -319,8 +319,8 @@ Result<void> recalculate(DiscAudio& audio, std::vector<FileState>& files, const 
 Result<cd::CtdbAccumulator> accumulate_again(DiscAudio& audio, const cd::Toc& toc) {
     cd::CtdbAccumulator sum(toc);
     const auto tracks = toc.audio_tracks();
-    std::int64_t p = std::int64_t{toc.tracks[tracks.front()].lba} * kSectorBytes;
-    std::vector<std::uint8_t> buffer(256 * cd::sector_bytes);
+    s64 p = s64{toc.tracks[tracks.front()].lba} * kSectorBytes;
+    std::vector<u8> buffer(256 * cd::sector_bytes);
     while (!sum.complete()) {
         if (auto ok = audio.read(p, buffer); !ok.ok()) {
             return ok.error();
@@ -389,8 +389,8 @@ CtdbRepairReport repair_rip(const cd::CtdbAccumulator& sum, const cd::CtdbEntry&
         r.error = "too many errors for " + std::to_string(r.npar) + " rows of repair data";
         return r;
     }
-    const std::int32_t first_lba = toc.tracks[toc.audio_tracks().front()].lba;
-    const std::int64_t base = std::int64_t{first_lba} * kSectorBytes;
+    const s32 first_lba = toc.tracks[toc.audio_tracks().front()].lba;
+    const s64 base = s64{first_lba} * kSectorBytes;
     for (const auto& fix : found->fixes) {
         if (auto ok = audio.add_word(base + fix.byte, fix.value); !ok.ok()) {
             r.error = ok.error().message;
@@ -560,7 +560,7 @@ Result<RipReport> rip_album(cd::SectorReader& reader, const DiscInfo& disc, cons
     // The files of the selected tracks.
     const auto plan = plan_track_files(toc, disc.pregaps, settings.gap_mode);
     std::vector<FileState> files;
-    for (std::size_t k = 0; k < plan.size(); ++k) {
+    for (usize k = 0; k < plan.size(); ++k) {
         const int number = plan[k].number;
         if (!settings.tracks.empty() &&
             std::find(settings.tracks.begin(), settings.tracks.end(), number) == settings.tracks.end()) {
@@ -594,11 +594,11 @@ Result<RipReport> rip_album(cd::SectorReader& reader, const DiscInfo& disc, cons
 
     // The TOC tracks whose sectors the files need. The TOC range of a track ends at the next track,
     // or at the end of the audio for the last audio track.
-    std::set<std::size_t> needed;
-    for (std::size_t k = 0; k < plan.size(); ++k) {
-        const std::size_t index = plan[k].toc_index;
-        const std::int32_t first = toc.tracks[index].lba;
-        const std::int32_t end =
+    std::set<usize> needed;
+    for (usize k = 0; k < plan.size(); ++k) {
+        const usize index = plan[k].toc_index;
+        const s32 first = toc.tracks[index].lba;
+        const s32 end =
             k + 1 == plan.size() ? std::min(toc.track_end(index), toc.audio_leadout()) : toc.track_end(index);
         for (const auto& f : files) {
             if (first < f.result.plan.end && f.result.plan.first < end) {
@@ -647,11 +647,11 @@ Result<RipReport> rip_album(cd::SectorReader& reader, const DiscInfo& disc, cons
     std::vector<media::EncodeJob> deferred;
 
     Router router(files, may_repair);
-    for (const std::size_t k : needed) {
-        const std::size_t toc_index = plan[k].toc_index;
+    for (const usize k : needed) {
+        const usize toc_index = plan[k].toc_index;
         const int number = plan[k].number;
         router.seek(toc.tracks[toc_index].lba);
-        auto progress = [&](double p) {
+        auto progress = [&](f64 p) {
             if (cancel != nullptr && cancel->load()) {
                 return false;
             }
@@ -662,7 +662,7 @@ Result<RipReport> rip_album(cd::SectorReader& reader, const DiscInfo& disc, cons
         };
         auto ripped = cd::rip_track(
             reader, toc, toc_index, settings.rip,
-            [&](std::span<const std::uint8_t> data) {
+            [&](std::span<const u8> data) {
                 if (ctdb_sum) {
                     ctdb_sum->add(data);
                 }
@@ -794,8 +794,8 @@ Result<RipReport> rip_album(cd::SectorReader& reader, const DiscInfo& disc, cons
             c.plan = t.plan;
             c.file_name = t.output.lexically_relative(folder).generic_string();
             c.isrc = t.plan.toc_index < toc.tracks.size() && t.plan.number - disc.first_audio_track() >= 0 &&
-                             static_cast<std::size_t>(t.plan.number - disc.first_audio_track()) < disc.isrcs.size()
-                         ? disc.isrcs[static_cast<std::size_t>(t.plan.number - disc.first_audio_track())]
+                             static_cast<usize>(t.plan.number - disc.first_audio_track()) < disc.isrcs.size()
+                         ? disc.isrcs[static_cast<usize>(t.plan.number - disc.first_audio_track())]
                          : std::string{};
             c.pre_emphasis = toc.tracks[t.plan.toc_index].pre_emphasis;
             c.copy_permitted = toc.tracks[t.plan.toc_index].copy_permitted;
@@ -861,7 +861,7 @@ Result<RipReport> rip_album(cd::SectorReader& reader, const DiscInfo& disc, cons
 
 /// Maps each track of the rip to its .cdg file, then rips the packs of the sectors of its file.
 Result<CdgReport> rip_cdg_files(RawSectorReader& reader, const DiscInfo& disc, const RipReport& rip,
-                                const RipSettings& settings, const std::function<void(int, double)>& progress,
+                                const RipSettings& settings, const std::function<void(int, f64)>& progress,
                                 const std::atomic<bool>* cancel) {
     if (!disc.cdg) {
         return fail(ErrorCode::invalid_argument, "The disc has no CD+G graphics");
@@ -877,9 +877,9 @@ Result<CdgReport> rip_cdg_files(RawSectorReader& reader, const DiscInfo& disc, c
     }
     CdgSettings cdg;
     cdg.overwrite = settings.overwrite;
-    std::function<void(std::size_t, double)> each;
+    std::function<void(usize, f64)> each;
     if (progress) {
-        each = [&](std::size_t f, double p) { progress(files[f].number, p); };
+        each = [&](usize f, f64 p) { progress(files[f].number, p); };
     }
     return rip_cdg(reader, disc.toc, *disc.cdg, files, outputs, cdg, each, cancel);
 }
@@ -890,10 +890,10 @@ Result<std::filesystem::path> image_path(const RipSettings& settings, const Albu
                                          const DiscInfo& disc) {
     AlbumMetadata named = album;
     if (named.title.empty()) {
-        std::uint32_t id = 2166136261U;  // FNV-1a of the track starts and the lead-out.
-        auto mix = [&id](std::int32_t v) {
+        u32 id = 2166136261U;  // FNV-1a of the track starts and the lead-out.
+        auto mix = [&id](s32 v) {
             for (int b = 0; b < 4; ++b) {
-                id = (id ^ ((static_cast<std::uint32_t>(v) >> (8 * b)) & 0xFFU)) * 16777619U;
+                id = (id ^ ((static_cast<u32>(v) >> (8 * b)) & 0xFFU)) * 16777619U;
             }
         };
         for (const auto& t : disc.toc.tracks) {

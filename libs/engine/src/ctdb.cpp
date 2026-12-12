@@ -3,6 +3,8 @@
 
 #include "deckcast/dub/ctdb.hpp"
 
+#include <deckcast/base/types.hpp>
+
 #include <algorithm>
 #include <array>
 #include <random>
@@ -16,7 +18,7 @@ namespace {
 std::string random_boundary() {
     static constexpr std::string_view kDigits = "0123456789abcdefghijklmnopqrstuvwxyz";
     std::random_device device;
-    std::uniform_int_distribution<std::size_t> pick(0, kDigits.size() - 1);
+    std::uniform_int_distribution<usize> pick(0, kDigits.size() - 1);
     std::string out = "DeckCast";
     while (out.size() < 32) {
         out += kDigits[pick(device)];
@@ -66,7 +68,7 @@ Result<cd::CtdbData> fetch_ctdb(net::HttpClient& http, const cd::Toc& toc) {
 }
 
 /// Asks for the bytes of the first rows, and keeps only those bytes of the answer.
-Result<std::vector<std::uint8_t>> fetch_ctdb_parity(net::HttpClient& http, const cd::CtdbEntry& entry, int npar) {
+Result<std::vector<u8>> fetch_ctdb_parity(net::HttpClient& http, const cd::CtdbEntry& entry, int npar) {
     if (entry.parity_url.empty()) {
         return fail(ErrorCode::invalid_argument, "The CTDB entry has no repair data");
     }
@@ -84,10 +86,10 @@ Result<std::vector<std::uint8_t>> fetch_ctdb_parity(net::HttpClient& http, const
         return fail(ErrorCode::io,
                     "The CTDB server gave HTTP status " + std::to_string(r.status) + " for the repair data");
     }
-    if (static_cast<std::int64_t>(r.body.size()) < size) {
+    if (static_cast<s64>(r.body.size()) < size) {
         return fail(ErrorCode::parse, "The CTDB repair data is shorter than " + std::to_string(npar) + " rows");
     }
-    return std::vector<std::uint8_t>(r.body.begin(), r.body.begin() + static_cast<std::ptrdiff_t>(size));
+    return std::vector<u8>(r.body.begin(), r.body.begin() + static_cast<ssize>(size));
 }
 
 /// Sends the form without the repair data, then with the rows that CTDB asks for.

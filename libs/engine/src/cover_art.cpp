@@ -3,6 +3,7 @@
 
 #include "deckcast/dub/cover_art.hpp"
 
+#include <deckcast/base/types.hpp>
 #include <deckcast/tags/tags.hpp>
 
 #include <fstream>
@@ -12,7 +13,7 @@ namespace dc::dub {
 
 /// Compares the first bytes with the JPEG and PNG signatures.
 std::string image_mime_type(std::span<const std::byte> data) noexcept {
-    auto at = [&data](std::size_t i) { return std::to_integer<unsigned>(data[i]); };
+    auto at = [&data](usize i) { return std::to_integer<unsigned>(data[i]); };
     if (data.size() >= 3 && at(0) == 0xFFU && at(1) == 0xD8U && at(2) == 0xFFU) {
         return "image/jpeg";
     }

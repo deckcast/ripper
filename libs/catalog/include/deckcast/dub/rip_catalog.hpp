@@ -13,6 +13,7 @@
 /// a server database can be slow.
 
 #include <deckcast/base/result.hpp>
+#include <deckcast/base/types.hpp>
 #include <deckcast/db/changes.hpp>
 #include <deckcast/db/connection.hpp>
 #include <deckcast/db/migrate.hpp>
@@ -43,22 +44,22 @@ inline constexpr std::string_view kCatalogModule = "dub";
 inline constexpr int kCatalogSchemaVersion = 1;
 
 /// The ID of a rip in the catalog. IDs start at 1.
-using RipId = std::int64_t;
+using RipId = s64;
 
 /// One track of a recorded rip.
 struct RipTrackRecord {
     int number{0};                             ///< The track number on the disc.
     std::optional<library::TrackId> track_id;  ///< The track in the library, or nothing when it was not added.
     std::filesystem::path file;                ///< The output file.
-    std::uint32_t copy_crc{0};                 ///< The CRC-32 of the TOC range of the track.
-    std::uint32_t file_crc{0};                 ///< The CRC-32 of the audio in the file.
-    std::uint32_t accuraterip_v1{0};           ///< The AccurateRip v1 checksum.
-    std::uint32_t accuraterip_v2{0};           ///< The AccurateRip v2 checksum.
+    u32 copy_crc{0};                           ///< The CRC-32 of the TOC range of the track.
+    u32 file_crc{0};                           ///< The CRC-32 of the audio in the file.
+    u32 accuraterip_v1{0};                     ///< The AccurateRip v1 checksum.
+    u32 accuraterip_v2{0};                     ///< The AccurateRip v2 checksum.
     std::optional<int> accurate_confidence;    ///< The confidence of the match, or nothing when not checked.
     std::optional<int> accuraterip_total;      ///< The total confidence of all entries, or nothing.
     int suspicious_sectors{0};                 ///< The sectors where no reads agreed.
-    std::int64_t extra_reads{0};               ///< The reads after the first reads of each sector.
-    double peak{0.0};                          ///< The largest sample magnitude, 0 to 1.
+    s64 extra_reads{0};                        ///< The reads after the first reads of each sector.
+    f64 peak{0.0};                             ///< The largest sample magnitude, 0 to 1.
     std::string encode_error;                  ///< Why the encode failed, or empty.
 
     /// Compares all the fields.
@@ -68,7 +69,7 @@ struct RipTrackRecord {
 /// One recorded rip of a disc.
 struct RipRecord {
     RipId id{0};                         ///< The ID. 0 until the catalog stores the rip.
-    std::int64_t ripped_at_ms{0};        ///< When the rip ended, in milliseconds since 1970 (UTC).
+    s64 ripped_at_ms{0};                 ///< When the rip ended, in milliseconds since 1970 (UTC).
     std::string musicbrainz_disc_id;     ///< The MusicBrainz disc ID.
     std::string accuraterip_disc;        ///< The AccurateRip disc identity, as its database file name.
     std::string release_id;              ///< The MusicBrainz release ID, or empty.
@@ -88,7 +89,7 @@ struct RipRecord {
 
 /// Makes the record of a rip from its inputs and its report. The library track IDs stay empty.
 [[nodiscard]] RipRecord make_rip_record(const DiscInfo& disc, const AlbumMetadata& album, const RipSettings& settings,
-                                        const RipReport& report, std::int64_t ripped_at_ms);
+                                        const RipReport& report, s64 ripped_at_ms);
 
 /// Gives the schema steps of the Dub tables for a back end.
 [[nodiscard]] std::span<const db::Migration> catalog_schema(db::Backend backend) noexcept;
@@ -139,7 +140,7 @@ public:
     [[nodiscard]] Result<std::optional<RipRecord>> find_rip(RipId id);
 
     /// Gives the number of rips.
-    [[nodiscard]] Result<std::int64_t> rip_count();
+    [[nodiscard]] Result<s64> rip_count();
 
 private:
     /// Keeps the library and the change log.

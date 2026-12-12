@@ -3,6 +3,8 @@
 
 #include "deckcast/dub/gap_plan.hpp"
 
+#include <deckcast/base/types.hpp>
+
 #include <algorithm>
 
 namespace dc::dub {
@@ -32,31 +34,31 @@ std::optional<GapMode> parse_gap_mode(std::string_view name) noexcept {
 }
 
 /// Uses the TOC start of each audio track and the pregap of the next track to set the file range.
-std::vector<TrackFile> plan_track_files(const cd::Toc& toc, std::span<const std::int32_t> pregaps, GapMode mode) {
+std::vector<TrackFile> plan_track_files(const cd::Toc& toc, std::span<const s32> pregaps, GapMode mode) {
     const auto audio = toc.audio_tracks();
     std::vector<TrackFile> files;
     files.reserve(audio.size());
-    for (std::size_t k = 0; k < audio.size(); ++k) {
-        const std::size_t index = audio[k];
+    for (usize k = 0; k < audio.size(); ++k) {
+        const usize index = audio[k];
         TrackFile file;
         file.toc_index = index;
         file.number = toc.tracks[index].number;
         file.index1 = toc.tracks[index].lba;
         // The end of the TOC range of the track: the start of the next track, or the end of the audio.
         const bool last = k + 1 == audio.size();
-        const std::int32_t toc_end = last ? std::min(toc.track_end(index), toc.audio_leadout()) : toc.track_end(index);
-        const std::int32_t length = std::max(toc_end - file.index1, 0);
+        const s32 toc_end = last ? std::min(toc.track_end(index), toc.audio_leadout()) : toc.track_end(index);
+        const s32 length = std::max(toc_end - file.index1, 0);
         // The pregap of the track (not of the first track) and of the next track. A pregap cannot be
         // longer than the track before it.
-        auto pregap_of = [&](std::size_t audio_index, std::int32_t limit) -> std::int32_t {
+        auto pregap_of = [&](usize audio_index, s32 limit) -> s32 {
             if (audio_index == 0 || audio_index >= audio.size() || audio_index >= pregaps.size()) {
                 return 0;
             }
-            return std::clamp(pregaps[audio_index], std::int32_t{0}, limit);
+            return std::clamp(pregaps[audio_index], s32{0}, limit);
         };
-        const std::int32_t next_pregap = last ? 0 : pregap_of(k + 1, length);
+        const s32 next_pregap = last ? 0 : pregap_of(k + 1, length);
         if (k > 0) {
-            file.pregap = pregap_of(k, std::max(toc.track_sectors(audio[k - 1]), std::int32_t{0}));
+            file.pregap = pregap_of(k, std::max(toc.track_sectors(audio[k - 1]), s32{0}));
         }
         file.first = file.index1;
         file.end = toc_end;

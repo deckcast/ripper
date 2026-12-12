@@ -10,6 +10,7 @@
 #include <string>
 #include <system_error>
 
+#include <deckcast/base/types.hpp>
 #include "deckcast/dub/user_dirs.hpp"
 
 namespace dc::dub {
@@ -41,7 +42,7 @@ void set_env(const char* name, const std::string& value) {
 std::optional<std::string> get_env(const char* name) {
 #ifdef _WIN32
     char* buffer = nullptr;
-    std::size_t size = 0;
+    usize size = 0;
     if (_dupenv_s(&buffer, &size, name) != 0 || buffer == nullptr) {
         return std::nullopt;
     }

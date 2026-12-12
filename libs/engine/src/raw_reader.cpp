@@ -3,6 +3,8 @@
 
 #include "deckcast/dub/raw_reader.hpp"
 
+#include <deckcast/base/types.hpp>
+
 #include <vector>
 
 namespace dc::dub {
@@ -11,26 +13,25 @@ namespace {
 
 /// The distance of the cache defeat read, in sectors. It is larger than the cache of most drives
 /// (about 2 MB, or 900 sectors).
-constexpr std::int32_t kCacheDistance = 2000;
+constexpr s32 kCacheDistance = 2000;
 
 }  // namespace
 
 /// Sends READ CD for raw sectors.
-Result<void> DriveRawReader::read_raw(std::int32_t lba, std::uint32_t count, cd::SubchannelMode subchannel,
-                                      std::span<std::uint8_t> out) {
+Result<void> DriveRawReader::read_raw(s32 lba, u32 count, cd::SubchannelMode subchannel, std::span<u8> out) {
     return drive_.read_raw(lba, count, subchannel, out);
 }
 
 /// Reads one sector at a distance from lba, or at the other end of a short disc.
-void DriveRawReader::defeat_raw_cache(std::int32_t lba, std::int32_t disc_end) {
-    std::int32_t far = lba + kCacheDistance;
+void DriveRawReader::defeat_raw_cache(s32 lba, s32 disc_end) {
+    s32 far = lba + kCacheDistance;
     if (far >= disc_end) {
         far = lba - kCacheDistance;
     }
     if (far < 0) {
         far = lba < disc_end / 2 ? disc_end - 1 : 0;
     }
-    std::vector<std::uint8_t> sector(cd::sector_bytes);
+    std::vector<u8> sector(cd::sector_bytes);
     (void)drive_.read_raw(far, 1, cd::SubchannelMode::none, sector);
 }
 

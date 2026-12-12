@@ -3,6 +3,8 @@
 
 #include "deckcast/dub/album.hpp"
 
+#include <deckcast/base/types.hpp>
+
 #include <algorithm>
 
 namespace dc::dub {
@@ -38,10 +40,10 @@ AlbumMetadata album_from_cd_text(const cd::CdText& text, int first_track, int tr
     album.genre = block.genre_text;
     for (auto& track : album.tracks) {
         const int index = track.number - block.first_track;
-        if (index < 0 || static_cast<std::size_t>(index) >= block.tracks.size()) {
+        if (index < 0 || static_cast<usize>(index) >= block.tracks.size()) {
             continue;
         }
-        const auto& entry = block.tracks[static_cast<std::size_t>(index)];
+        const auto& entry = block.tracks[static_cast<usize>(index)];
         track.title = entry.title;
         track.artist = entry.performer == album.artist ? std::string{} : entry.performer;
         track.composer = entry.composer;
@@ -62,10 +64,10 @@ AlbumMetadata album_from_release(const net::ReleaseInfo& release, int medium, in
     album.barcode = release.barcode;
     album.release_id = release.source == "musicbrainz" ? release.id : std::string{};
     album.disc_count = std::max(static_cast<int>(release.media.size()), 1);
-    if (static_cast<std::size_t>(medium) >= release.media.size()) {
+    if (static_cast<usize>(medium) >= release.media.size()) {
         return album;
     }
-    const auto& m = release.media[static_cast<std::size_t>(medium)];
+    const auto& m = release.media[static_cast<usize>(medium)];
     album.disc_number = m.position;
     if (!m.disc_ids.empty()) {
         album.disc_id = m.disc_ids.front();
@@ -90,8 +92,8 @@ AlbumMetadata choose_album(const DiscInfo& disc, const std::vector<net::ReleaseI
     const int first = disc.first_audio_track();
     const int count = disc.audio_track_count();
     AlbumMetadata album;
-    if (release_index >= 0 && static_cast<std::size_t>(release_index) < releases.size()) {
-        album = album_from_release(releases[static_cast<std::size_t>(release_index)], -1, first);
+    if (release_index >= 0 && static_cast<usize>(release_index) < releases.size()) {
+        album = album_from_release(releases[static_cast<usize>(release_index)], -1, first);
     } else if (disc.cd_text) {
         album = album_from_cd_text(*disc.cd_text, first, count);
     } else {
@@ -115,8 +117,8 @@ AlbumMetadata choose_album(const DiscInfo& disc, const std::vector<net::ReleaseI
     }
     for (auto& t : album.tracks) {
         const int index = t.number - first;
-        if (t.isrc.empty() && index >= 0 && static_cast<std::size_t>(index) < disc.isrcs.size()) {
-            t.isrc = disc.isrcs[static_cast<std::size_t>(index)];
+        if (t.isrc.empty() && index >= 0 && static_cast<usize>(index) < disc.isrcs.size()) {
+            t.isrc = disc.isrcs[static_cast<usize>(index)];
         }
     }
     return album;

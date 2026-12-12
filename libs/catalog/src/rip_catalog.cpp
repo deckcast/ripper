@@ -4,6 +4,7 @@
 #include <deckcast/dub/rip_catalog.hpp>
 
 #include <deckcast/base/path.hpp>
+#include <deckcast/base/types.hpp>
 #include <deckcast/db/profile.hpp>
 #include <deckcast/dub/gap_plan.hpp>
 
@@ -31,8 +32,8 @@ std::string path_text(const std::filesystem::path& path) {
     if (path.empty()) {
         return {};
     }
-    const std::u8string u8 = path.lexically_normal().generic_u8string();
-    return {reinterpret_cast<const char*>(u8.data()), u8.size()};
+    const std::u8string utf8 = path.lexically_normal().generic_u8string();
+    return {reinterpret_cast<const char*>(utf8.data()), utf8.size()};
 }
 
 /// Gives the path of UTF-8 text from the database.
@@ -42,7 +43,7 @@ std::filesystem::path text_path(const std::string& text) {
 
 /// Gives an optional integer as a value, NULL for nothing.
 db::Value optional_value(const std::optional<int>& v) {
-    return v ? db::Value{std::int64_t{*v}} : db::Value{nullptr};
+    return v ? db::Value{s64{*v}} : db::Value{nullptr};
 }
 
 /// Gives the name of a database for people: the profile name, the SQLite file name or the back end and host.
@@ -59,7 +60,7 @@ std::string database_name(const db::Profile& profile) {
 }
 
 /// Gives the time now in milliseconds since 1970.
-std::int64_t now_ms() {
+s64 now_ms() {
     return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch())
         .count();
 }
@@ -68,7 +69,7 @@ std::int64_t now_ms() {
 
 /// Copies the disc, album and settings facts and the result of each track into a record.
 RipRecord make_rip_record(const DiscInfo& disc, const AlbumMetadata& album, const RipSettings& settings,
-                          const RipReport& report, std::int64_t ripped_at_ms) {
+                          const RipReport& report, s64 ripped_at_ms) {
     RipRecord r;
     r.ripped_at_ms = ripped_at_ms != 0 ? ripped_at_ms : now_ms();
     r.musicbrainz_disc_id = disc.musicbrainz_id;
@@ -190,8 +191,8 @@ Result<AddedRip> RipCatalog::add_rip(const RipRecord& rip) {
         "INSERT INTO dub_rip (ripped_at_ms, musicbrainz_disc_id, accuraterip_disc, release_id, artist, album, "
         "drive, read_offset, gap_mode, cue_sheet, log_file, ok) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         {rip.ripped_at_ms, rip.musicbrainz_disc_id, rip.accuraterip_disc, rip.release_id, rip.artist, rip.album,
-         rip.drive, std::int64_t{rip.read_offset}, rip.gap_mode, path_text(rip.cue_sheet), path_text(rip.log),
-         std::int64_t{rip.ok ? 1 : 0}});
+         rip.drive, s64{rip.read_offset}, rip.gap_mode, path_text(rip.cue_sheet), path_text(rip.log),
+         s64{rip.ok ? 1 : 0}});
     if (!inserted.ok()) {
         return inserted.error();
     }
@@ -203,19 +204,19 @@ Result<AddedRip> RipCatalog::add_rip(const RipRecord& rip) {
         return insert_track.error();
     }
     auto& st = *insert_track.value();
-    for (std::size_t i = 0; i < rip.tracks.size(); ++i) {
+    for (usize i = 0; i < rip.tracks.size(); ++i) {
         const auto& t = rip.tracks[i];
         const db::Value values[] = {added.id,
-                                    std::int64_t{t.number},
+                                    s64{t.number},
                                     ids[i] ? db::Value{*ids[i]} : db::Value{nullptr},
                                     path_text(t.file),
-                                    std::int64_t{t.copy_crc},
-                                    std::int64_t{t.file_crc},
-                                    std::int64_t{t.accuraterip_v1},
-                                    std::int64_t{t.accuraterip_v2},
+                                    s64{t.copy_crc},
+                                    s64{t.file_crc},
+                                    s64{t.accuraterip_v1},
+                                    s64{t.accuraterip_v2},
                                     optional_value(t.accurate_confidence),
                                     optional_value(t.accuraterip_total),
-                                    std::int64_t{t.suspicious_sectors},
+                                    s64{t.suspicious_sectors},
                                     t.extra_reads,
                                     t.peak,
                                     t.encode_error};
@@ -300,10 +301,10 @@ Result<std::vector<RipRecord>> RipCatalog::select_rips(std::string_view where, c
                 t.track_id = st.column_int(2);
             }
             t.file = text_path(st.column_text(3));
-            t.copy_crc = static_cast<std::uint32_t>(st.column_int(4));
-            t.file_crc = static_cast<std::uint32_t>(st.column_int(5));
-            t.accuraterip_v1 = static_cast<std::uint32_t>(st.column_int(6));
-            t.accuraterip_v2 = static_cast<std::uint32_t>(st.column_int(7));
+            t.copy_crc = static_cast<u32>(st.column_int(4));
+            t.file_crc = static_cast<u32>(st.column_int(5));
+            t.accuraterip_v1 = static_cast<u32>(st.column_int(6));
+            t.accuraterip_v2 = static_cast<u32>(st.column_int(7));
             if (!st.is_null(8)) {
                 t.accurate_confidence = static_cast<int>(st.column_int(8));
             }
@@ -344,7 +345,7 @@ Result<std::optional<RipRecord>> RipCatalog::find_rip(RipId id) {
 }
 
 /// Counts the rows of dub_rip.
-Result<std::int64_t> RipCatalog::rip_count() {
+Result<s64> RipCatalog::rip_count() {
     auto count = library_->connection().prepare("SELECT COUNT(*) FROM dub_rip");
     if (!count.ok()) {
         return count.error();

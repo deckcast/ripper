@@ -3,6 +3,7 @@
 
 #include <gtest/gtest.h>
 
+#include <deckcast/base/types.hpp>
 #include <deckcast/cd/subchannel.hpp>
 
 #include "deckcast/dub/accuraterip_db.hpp"
@@ -12,7 +13,7 @@ namespace dc::dub {
 namespace {
 
 /// Makes a TOC with audio tracks at the starts and a lead-out.
-cd::Toc make_toc(const std::vector<std::int32_t>& starts, std::int32_t leadout) {
+cd::Toc make_toc(const std::vector<s32>& starts, s32 leadout) {
     cd::Toc toc;
     int number = 1;
     for (const auto lba : starts) {
@@ -26,7 +27,7 @@ cd::Toc make_toc(const std::vector<std::int32_t>& starts, std::int32_t leadout) 
 }
 
 /// A Q source for a disc whose track 2 has a pregap of 120 sectors and an ISRC.
-cd::QSubchannel q_at(const cd::Toc& toc, std::int32_t lba) {
+cd::QSubchannel q_at(const cd::Toc& toc, s32 lba) {
     cd::QSubchannel q;
     q.kind = cd::QKind::position;
     q.crc_ok = true;
@@ -50,15 +51,14 @@ TEST(Disc, MusicBrainzTocAddsTheLeadIn) {
     const auto toc = make_toc({0, 15000, 30000}, 45000);
     const auto mb = to_disc_toc(toc);
     EXPECT_EQ(mb.first_track, 1);
-    EXPECT_EQ(mb.offsets, (std::vector<std::int32_t>{150, 15150, 30150}));
+    EXPECT_EQ(mb.offsets, (std::vector<s32>{150, 15150, 30150}));
     EXPECT_EQ(mb.leadout, 45150);
 }
 
 /// Checks the disc IDs and the pregaps from a Q scan.
 TEST(Disc, IdentifyFindsPregaps) {
     const auto toc = make_toc({0, 15000, 30000}, 45000);
-    auto info =
-        identify_disc(toc, [&](std::int32_t lba) -> Result<cd::QSubchannel> { return q_at(toc, lba); }, std::nullopt);
+    auto info = identify_disc(toc, [&](s32 lba) -> Result<cd::QSubchannel> { return q_at(toc, lba); }, std::nullopt);
     ASSERT_TRUE(info.ok()) << info.error().message;
     EXPECT_TRUE(info.value().gaps_scanned);
     ASSERT_EQ(info.value().pregaps.size(), 3U);
@@ -75,11 +75,11 @@ TEST(Disc, IdentifyFindsPregaps) {
 TEST(Disc, FailedScanIsNotFatal) {
     const auto toc = make_toc({0, 15000}, 30000);
     auto info = identify_disc(
-        toc, [](std::int32_t) -> Result<cd::QSubchannel> { return fail(ErrorCode::io, "medium error"); }, std::nullopt);
+        toc, [](s32) -> Result<cd::QSubchannel> { return fail(ErrorCode::io, "medium error"); }, std::nullopt);
     ASSERT_TRUE(info.ok());
     EXPECT_FALSE(info.value().gaps_scanned);
     EXPECT_NE(info.value().scan_note.find("medium error"), std::string::npos);
-    EXPECT_EQ(info.value().pregaps, (std::vector<std::int32_t>{0, 0}));
+    EXPECT_EQ(info.value().pregaps, (std::vector<s32>{0, 0}));
 }
 
 /// Checks that a disc with no audio gives a disc for an image rip, with no scan.
@@ -125,7 +125,7 @@ public:
 };
 
 /// Puts a 32-bit value in little-endian order.
-void put32(std::string& out, std::uint32_t v) {
+void put32(std::string& out, u32 v) {
     for (int i = 0; i < 4; ++i) {
         out += static_cast<char>((v >> (8 * i)) & 0xFF);
     }
@@ -143,7 +143,7 @@ TEST(AccurateRipDb, FoundMissingAndError) {
     put32(http.response.body, id.freedb);
     for (int t = 0; t < 2; ++t) {
         http.response.body += static_cast<char>(5);
-        put32(http.response.body, 0x1000U + static_cast<std::uint32_t>(t));
+        put32(http.response.body, 0x1000U + static_cast<u32>(t));
         put32(http.response.body, 0);
     }
     auto found = fetch_accuraterip(http, id);

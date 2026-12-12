@@ -3,6 +3,7 @@
 
 #include <gtest/gtest.h>
 
+#include <deckcast/base/types.hpp>
 #include "deckcast/dub/disc_image.hpp"
 #include "raw_disc.hpp"
 #include "test_dir.hpp"
@@ -16,8 +17,8 @@ using test::RawDisc;
 using test::TestDir;
 
 /// Gives the sync pattern and the header of a data sector with a mode.
-std::vector<std::uint8_t> data_header(std::uint8_t mode) {
-    std::vector<std::uint8_t> h(16, 0xFF);
+std::vector<u8> data_header(u8 mode) {
+    std::vector<u8> h(16, 0xFF);
     h[0] = 0;
     h[11] = 0;
     h[12] = 0;
@@ -28,7 +29,7 @@ std::vector<std::uint8_t> data_header(std::uint8_t mode) {
 }
 
 /// Makes the disc facts of one CD-i data track of sectors sectors.
-DiscInfo cd_i_disc(std::int32_t sectors) {
+DiscInfo cd_i_disc(s32 sectors) {
     DiscInfo disc;
     cd::TocTrack t;
     t.number = 1;
@@ -40,14 +41,13 @@ DiscInfo cd_i_disc(std::int32_t sectors) {
 }
 
 /// Checks the bytes of the BIN file against the disc.
-void expect_image(const std::filesystem::path& bin, const RawDisc& disc, std::int32_t sectors) {
+void expect_image(const std::filesystem::path& bin, const RawDisc& disc, s32 sectors) {
     const auto bytes = test::read_file(bin);
-    ASSERT_EQ(bytes.size(), static_cast<std::size_t>(sectors) * cd::sector_bytes);
-    for (std::int32_t s = 0; s < sectors; ++s) {
+    ASSERT_EQ(bytes.size(), static_cast<usize>(sectors) * cd::sector_bytes);
+    for (s32 s = 0; s < sectors; ++s) {
         const auto expected = disc.sector(s);
-        ASSERT_EQ(std::memcmp(bytes.data() + static_cast<std::size_t>(s) * cd::sector_bytes, expected.data(),
-                              expected.size()),
-                  0)
+        ASSERT_EQ(
+            std::memcmp(bytes.data() + static_cast<usize>(s) * cd::sector_bytes, expected.data(), expected.size()), 0)
             << "sector " << s;
     }
 }
@@ -59,7 +59,7 @@ TEST(DiscImage, FindsTheSectorMode) {
     EXPECT_STREQ(cue_track_type(ImageTrackMode::mode2), "MODE2/2352");
     EXPECT_EQ(data_sector_mode(data_header(2)), ImageTrackMode::mode2);
     EXPECT_EQ(data_sector_mode(data_header(1)), ImageTrackMode::mode1);
-    std::vector<std::uint8_t> no_sync(16, 0);
+    std::vector<u8> no_sync(16, 0);
     no_sync[15] = 2;
     EXPECT_EQ(data_sector_mode(no_sync), ImageTrackMode::mode1);
 }
@@ -67,18 +67,18 @@ TEST(DiscImage, FindsTheSectorMode) {
 /// Checks the image of a CD-i disc: the BIN, the SUB in channel form and the CUE sheet.
 TEST(DiscImage, RipsACdiDisc) {
     TestDir dir;
-    constexpr std::int32_t kSectors = 200;
+    constexpr s32 kSectors = 200;
     RawDisc raw(kSectors);
     raw.set_header(0, data_header(2));
-    std::vector<std::uint8_t> sub(kSectors * 96);
-    for (std::size_t i = 0; i < sub.size(); ++i) {
-        sub[i] = static_cast<std::uint8_t>(i * 31U);
+    std::vector<u8> sub(kSectors * 96);
+    for (usize i = 0; i < sub.size(); ++i) {
+        sub[i] = static_cast<u8>(i * 31U);
     }
     raw.set_subchannel(sub);
     ImageSettings settings;
     settings.bin = dir.path() / "disc.bin";
-    std::vector<double> steps;
-    auto report = rip_image(raw, cd_i_disc(kSectors), {}, settings, [&](double p) { steps.push_back(p); });
+    std::vector<f64> steps;
+    auto report = rip_image(raw, cd_i_disc(kSectors), {}, settings, [&](f64 p) { steps.push_back(p); });
     ASSERT_TRUE(report.ok()) << report.error().message;
     const auto& r = report.value();
     EXPECT_TRUE(r.secure());
@@ -89,8 +89,8 @@ TEST(DiscImage, RipsACdiDisc) {
     expect_image(r.bin, raw, kSectors);
     const auto sub_file = test::read_file(r.sub);
     ASSERT_EQ(sub_file.size(), sub.size());
-    std::vector<std::uint8_t> channels(96);
-    cd::symbols_to_channels(std::span<const std::uint8_t>(sub).first(96), channels);
+    std::vector<u8> channels(96);
+    cd::symbols_to_channels(std::span<const u8>(sub).first(96), channels);
     EXPECT_TRUE(std::equal(channels.begin(), channels.end(), sub_file.begin()));
     const auto cue = test::read_file(r.cue);
     EXPECT_EQ(std::string(cue.begin(), cue.end()), r.cue_text);
@@ -146,7 +146,7 @@ TEST(DiscImage, MixedModeCueSheet) {
 /// time is suspicious, and a sector that fails is zero.
 TEST(DiscImage, ReReadsBadSectors) {
     TestDir dir;
-    constexpr std::int32_t kSectors = 64;
+    constexpr s32 kSectors = 64;
     RawDisc raw(kSectors);
     raw.wrong_reads(5, 1);
     raw.wrong_reads(20, -1);
@@ -159,16 +159,16 @@ TEST(DiscImage, ReReadsBadSectors) {
     ASSERT_TRUE(report.ok()) << report.error().message;
     const auto& r = report.value();
     EXPECT_FALSE(r.secure());
-    EXPECT_EQ(r.suspicious, (std::vector<std::int32_t>{20}));
-    EXPECT_EQ(r.unreadable, (std::vector<std::int32_t>{40}));
+    EXPECT_EQ(r.suspicious, (std::vector<s32>{20}));
+    EXPECT_EQ(r.unreadable, (std::vector<s32>{40}));
     EXPECT_GT(r.extra_reads, 0);
     EXPECT_TRUE(r.sub.empty());
     EXPECT_FALSE(std::filesystem::exists(dir.path() / "bad.sub"));
     const auto bytes = test::read_file(r.bin);
-    ASSERT_EQ(bytes.size(), static_cast<std::size_t>(kSectors) * cd::sector_bytes);
+    ASSERT_EQ(bytes.size(), static_cast<usize>(kSectors) * cd::sector_bytes);
     const auto good = raw.sector(5);
     EXPECT_EQ(std::memcmp(bytes.data() + 5 * cd::sector_bytes, good.data(), good.size()), 0);
-    for (std::size_t i = 0; i < cd::sector_bytes; ++i) {
+    for (usize i = 0; i < cd::sector_bytes; ++i) {
         ASSERT_EQ(bytes[40 * cd::sector_bytes + i], 0);
     }
 }
@@ -222,7 +222,7 @@ TEST(DiscImage, ExistingFilesAndCancel) {
     EXPECT_EQ(rip_image(raw, cd_i_disc(100), {}, settings).error().code, ErrorCode::conflict);
     std::filesystem::remove(dir.path() / "disc.cue");
     std::atomic<bool> cancel{false};
-    auto report = rip_image(raw, cd_i_disc(100), {}, settings, [&](double) { cancel = true; }, &cancel);
+    auto report = rip_image(raw, cd_i_disc(100), {}, settings, [&](f64) { cancel = true; }, &cancel);
     EXPECT_EQ(report.error().code, ErrorCode::conflict);
     EXPECT_TRUE(std::filesystem::is_empty(dir.path()));
 }

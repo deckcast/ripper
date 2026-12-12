@@ -3,6 +3,7 @@
 
 #include <gtest/gtest.h>
 
+#include <deckcast/base/types.hpp>
 #include <deckcast/cd/mmc.hpp>
 
 #include "deckcast/dub/ctdb.hpp"
@@ -18,7 +19,7 @@ constexpr const char* kAnswer =
 </ctdb>)";
 
 /// Makes a TOC with tracks at the starts and a lead-out.
-cd::Toc make_toc(const std::vector<std::int32_t>& starts, std::int32_t leadout) {
+cd::Toc make_toc(const std::vector<s32>& starts, s32 leadout) {
     cd::Toc toc;
     int number = 1;
     for (const auto lba : starts) {
@@ -65,9 +66,9 @@ std::string header(const net::HttpRequest& request, std::string_view name) {
 cd::CtdbSubmission full_submission() {
     const auto toc = make_toc({0, 300}, 700);
     cd::CtdbAccumulator acc(toc, true);
-    std::vector<std::uint8_t> audio(700 * cd::sector_bytes);
-    for (std::size_t i = 0; i < audio.size(); ++i) {
-        audio[i] = static_cast<std::uint8_t>(i * 7U + i / 1000U);
+    std::vector<u8> audio(700 * cd::sector_bytes);
+    for (usize i = 0; i < audio.size(); ++i) {
+        audio[i] = static_cast<u8>(i * 7U + i / 1000U);
     }
     acc.add(audio);
     cd::CtdbSubmitInfo info;
@@ -102,18 +103,18 @@ TEST(Ctdb, FetchParity) {
     EXPECT_EQ(fetch_ctdb_parity(http, entry, 4).error().code, ErrorCode::invalid_argument);
     entry.parity_url = "http://p.cuetools.net/2939607";
     http.response.status = 206;
-    http.response.body.assign(static_cast<std::size_t>(cd::ctdb_parity_bytes(4)), 'x');
+    http.response.body.assign(static_cast<usize>(cd::ctdb_parity_bytes(4)), 'x');
     auto four = fetch_ctdb_parity(http, entry, 4);
     ASSERT_TRUE(four.ok());
-    EXPECT_EQ(four.value().size(), static_cast<std::size_t>(cd::ctdb_parity_bytes(4)));
+    EXPECT_EQ(four.value().size(), static_cast<usize>(cd::ctdb_parity_bytes(4)));
     EXPECT_EQ(http.url, entry.parity_url);
     EXPECT_EQ(header(http.requests.back(), "Range"), "bytes=0-" + std::to_string(cd::ctdb_parity_bytes(4) - 1));
     http.response.status = 200;
-    http.response.body.assign(static_cast<std::size_t>(cd::ctdb_parity_bytes(16)), 'y');
+    http.response.body.assign(static_cast<usize>(cd::ctdb_parity_bytes(16)), 'y');
     auto whole = fetch_ctdb_parity(http, entry, 8);
     ASSERT_TRUE(whole.ok());
-    EXPECT_EQ(whole.value().size(), static_cast<std::size_t>(cd::ctdb_parity_bytes(8)));
-    EXPECT_EQ(fetch_ctdb_parity(http, entry, 16).value().size(), static_cast<std::size_t>(cd::ctdb_parity_bytes(16)));
+    EXPECT_EQ(whole.value().size(), static_cast<usize>(cd::ctdb_parity_bytes(8)));
+    EXPECT_EQ(fetch_ctdb_parity(http, entry, 16).value().size(), static_cast<usize>(cd::ctdb_parity_bytes(16)));
     http.response.body.resize(100);
     EXPECT_EQ(fetch_ctdb_parity(http, entry, 4).error().code, ErrorCode::parse);
     http.response.status = 404;
@@ -156,8 +157,8 @@ TEST(Ctdb, Submit) {
     EXPECT_GE(boundary.size(), 20U);
     EXPECT_NE(http.requests[1].body.find("filename=\"data.bin\""), std::string::npos);
     EXPECT_NE(http.requests[1].body.find("name=\"npar\"\r\n\r\n8\r\n"), std::string::npos);
-    EXPECT_GT(http.requests[1].body.size(), static_cast<std::size_t>(cd::ctdb_parity_bytes(8)));
-    EXPECT_LT(http.requests[1].body.size(), static_cast<std::size_t>(cd::ctdb_parity_bytes(9)));
+    EXPECT_GT(http.requests[1].body.size(), static_cast<usize>(cd::ctdb_parity_bytes(8)));
+    EXPECT_LT(http.requests[1].body.size(), static_cast<usize>(cd::ctdb_parity_bytes(9)));
 
     http.queue.clear();
     http.response.status = 500;

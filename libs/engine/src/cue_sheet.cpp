@@ -3,6 +3,7 @@
 
 #include "deckcast/dub/cue_sheet.hpp"
 
+#include <deckcast/base/types.hpp>
 #include <deckcast/formats/cue.hpp>
 
 #include <algorithm>
@@ -57,8 +58,8 @@ void track_header(std::string& out, const AlbumMetadata& album, const CueTrackFi
 }
 
 /// Gives "mm:ss:ff" for sectors.
-std::string msf(std::int32_t sectors) {
-    return formats::format_msf(static_cast<std::uint32_t>(std::max(sectors, 0)));
+std::string msf(s32 sectors) {
+    return formats::format_msf(static_cast<u32>(std::max(sectors, 0)));
 }
 
 }  // namespace
@@ -88,7 +89,7 @@ std::string make_cue_sheet(const AlbumMetadata& album, const std::vector<CueTrac
     if (!album.title.empty()) {
         line(out, "TITLE " + quoted(album.title));
     }
-    for (std::size_t i = 0; i < files.size(); ++i) {
+    for (usize i = 0; i < files.size(); ++i) {
         const auto& file = files[i];
         const bool header_done = mode == GapMode::append_to_previous && file.plan.pregap > 0 && i > 0;
         line(out, "FILE " + quoted(file.file_name) + " WAVE");

@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <limits>
 
+#include <deckcast/base/types.hpp>
 #include "deckcast/dub/time_format.hpp"
 #include "deckcast/dub/version.hpp"
 
@@ -33,7 +34,7 @@ TEST(FormatSectorTime, NegativeValues) {
     EXPECT_EQ(format_sector_time(-150), "-0:02.00");
     EXPECT_EQ(format_sector_time(-1), "-0:00.01");
     // The smallest value does not overflow.
-    EXPECT_FALSE(format_sector_time(std::numeric_limits<std::int64_t>::min()).empty());
+    EXPECT_FALSE(format_sector_time(std::numeric_limits<s64>::min()).empty());
 }
 
 /// Checks each unit and the change between units.

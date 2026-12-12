@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include <deckcast/base/types.hpp>
+
 #include <gtest/gtest.h>
 
 #include <filesystem>
@@ -44,7 +46,7 @@ private:
 };
 
 /// Reads all bytes of a file.
-inline std::vector<std::uint8_t> read_file(const std::filesystem::path& file) {
+inline std::vector<u8> read_file(const std::filesystem::path& file) {
     std::ifstream in(file, std::ios::binary);
     return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
 }

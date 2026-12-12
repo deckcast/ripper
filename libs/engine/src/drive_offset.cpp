@@ -3,6 +3,8 @@
 
 #include "deckcast/dub/drive_offset.hpp"
 
+#include <deckcast/base/types.hpp>
+
 #include <algorithm>
 #include <cstdio>
 #include <exception>
@@ -16,12 +18,12 @@ namespace dc::dub {
 namespace {
 
 /// Reads a whole file. Gives nothing when it cannot be read.
-std::optional<std::vector<std::uint8_t>> read_file(const std::filesystem::path& file) {
+std::optional<std::vector<u8>> read_file(const std::filesystem::path& file) {
     std::ifstream in(file, std::ios::binary);
     if (!in) {
         return std::nullopt;
     }
-    return std::vector<std::uint8_t>(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    return std::vector<u8>(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
 }
 
 /// Writes a file through a temporary file. A failure is ignored: the cache is only a cache.
@@ -63,8 +65,8 @@ Result<std::string> download(net::HttpClient& http) {
 
 /// Reads the list from bytes.
 Result<std::vector<cd::DriveOffset>> parse(const std::string& data) {
-    const auto* bytes = reinterpret_cast<const std::uint8_t*>(data.data());
-    return cd::parse_drive_offsets(std::span<const std::uint8_t>(bytes, data.size()));
+    const auto* bytes = reinterpret_cast<const u8*>(data.data());
+    return cd::parse_drive_offsets(std::span<const u8>(bytes, data.size()));
 }
 
 }  // namespace
@@ -116,7 +118,7 @@ Result<std::vector<cd::DriveOffset>> load_drive_offsets(net::HttpClient* http, c
 }
 
 /// Makes the AccurateRip name of the drive and finds it.
-std::optional<std::int32_t> drive_offset_of(const std::vector<cd::DriveOffset>& list, const cd::DriveIdentity& drive) {
+std::optional<s32> drive_offset_of(const std::vector<cd::DriveOffset>& list, const cd::DriveIdentity& drive) {
     if (drive.vendor.empty() && drive.product.empty()) {
         return std::nullopt;
     }
@@ -125,7 +127,7 @@ std::optional<std::int32_t> drive_offset_of(const std::vector<cd::DriveOffset>& 
 
 /// Reads frame 450 of each track with the reader and compares it with the database entries.
 Result<std::vector<cd::OffsetVote>> detect_offset_with_disc(cd::SectorReader& reader, const cd::Toc& toc,
-                                                            const AccurateRipData& accuraterip, std::int32_t range) {
+                                                            const AccurateRipData& accuraterip, s32 range) {
     if (!accuraterip.found) {
         return std::vector<cd::OffsetVote>{};
     }
@@ -147,8 +149,8 @@ Result<KeyDiscResult> add_key_disc(const std::filesystem::path& file, const std:
         std::string text;
         while (std::getline(in, text)) {
             std::vector<std::string> parts;
-            std::size_t start = 0;
-            for (std::size_t tab = text.find('\t'); tab != std::string::npos; tab = text.find('\t', start)) {
+            usize start = 0;
+            for (usize tab = text.find('\t'); tab != std::string::npos; tab = text.find('\t', start)) {
                 parts.push_back(text.substr(start, tab - start));
                 start = tab + 1;
             }

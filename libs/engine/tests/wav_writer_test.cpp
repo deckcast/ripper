@@ -3,6 +3,7 @@
 
 #include <gtest/gtest.h>
 
+#include <deckcast/base/types.hpp>
 #include <deckcast/formats/wav.hpp>
 
 #include <vector>
@@ -17,9 +18,9 @@ namespace {
 TEST(WavWriter, WritesAFileThatCoreReads) {
     test::TestDir dir;
     const auto file = dir.path() / "a" / "b.wav";
-    std::vector<std::uint8_t> audio(2352 * 3);
-    for (std::size_t i = 0; i < audio.size(); ++i) {
-        audio[i] = static_cast<std::uint8_t>(i * 7);
+    std::vector<u8> audio(2352 * 3);
+    for (usize i = 0; i < audio.size(); ++i) {
+        audio[i] = static_cast<u8>(i * 7);
     }
     {
         auto writer = WavWriter::create(file);
@@ -32,7 +33,7 @@ TEST(WavWriter, WritesAFileThatCoreReads) {
     }
     const auto bytes = test::read_file(file);
     ASSERT_EQ(bytes.size(), 44 + audio.size());
-    const auto header = cd_wav_header(static_cast<std::uint32_t>(audio.size()));
+    const auto header = cd_wav_header(static_cast<u32>(audio.size()));
     EXPECT_TRUE(std::equal(header.begin(), header.end(), bytes.begin()));
     EXPECT_TRUE(std::equal(audio.begin(), audio.end(), bytes.begin() + 44));
     EXPECT_FALSE(std::filesystem::exists(dir.path() / "a" / "b.wav.part"));
@@ -51,7 +52,7 @@ TEST(WavWriter, AbandonedFileIsRemoved) {
     {
         auto writer = WavWriter::create(file);
         ASSERT_TRUE(writer.ok());
-        const std::vector<std::uint8_t> audio(400, 1);
+        const std::vector<u8> audio(400, 1);
         ASSERT_TRUE(writer.value().write(audio).ok());
     }
     EXPECT_FALSE(std::filesystem::exists(file));
@@ -63,7 +64,7 @@ TEST(WavWriter, PartFrameFails) {
     test::TestDir dir;
     auto writer = WavWriter::create(dir.path() / "y.wav");
     ASSERT_TRUE(writer.ok());
-    const std::vector<std::uint8_t> audio(6, 0);
+    const std::vector<u8> audio(6, 0);
     ASSERT_TRUE(writer.value().write(audio).ok());
     EXPECT_EQ(writer.value().finish().error().code, ErrorCode::invalid_argument);
 }

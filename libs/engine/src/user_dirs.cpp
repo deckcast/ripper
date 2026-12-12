@@ -4,6 +4,7 @@
 #include "deckcast/dub/user_dirs.hpp"
 
 #include <deckcast/base/path.hpp>
+#include <deckcast/base/types.hpp>
 
 #include <algorithm>
 #include <cctype>
@@ -24,7 +25,7 @@ std::filesystem::path env_path(const char* name) {
     // The wide form keeps names that are not in the code page of the system.
     const std::wstring wide_name(name, name + std::strlen(name));
     wchar_t* buffer = nullptr;
-    std::size_t size = 0;
+    usize size = 0;
     if (_wdupenv_s(&buffer, &size, wide_name.c_str()) != 0 || buffer == nullptr) {
         return {};
     }
@@ -106,7 +107,7 @@ std::string ctdb_user_id(const std::filesystem::path& file) {
     }
     static constexpr std::string_view kHex = "0123456789abcdef";
     std::random_device device;
-    std::uniform_int_distribution<std::size_t> pick(0, 15);
+    std::uniform_int_distribution<usize> pick(0, 15);
     std::string id;
     while (id.size() < 32) {
         id += kHex[pick(device)];

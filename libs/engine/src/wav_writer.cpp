@@ -3,6 +3,8 @@
 
 #include "deckcast/dub/wav_writer.hpp"
 
+#include <deckcast/base/types.hpp>
+
 #include <cstring>
 #include <limits>
 #include <system_error>
@@ -13,7 +15,7 @@ namespace dc::dub {
 namespace {
 
 /// The sample frame of CD audio: 2 channels of 2 bytes.
-constexpr std::uint32_t kFrameBytes = 4;
+constexpr u32 kFrameBytes = 4;
 
 /// Gives the name of the part file.
 std::filesystem::path part_path(const std::filesystem::path& file) {
@@ -23,15 +25,15 @@ std::filesystem::path part_path(const std::filesystem::path& file) {
 }
 
 /// Puts a 16-bit value in little-endian order.
-void put16(std::uint8_t* out, std::uint16_t value) noexcept {
-    out[0] = static_cast<std::uint8_t>(value & 0xFFU);
-    out[1] = static_cast<std::uint8_t>(value >> 8U);
+void put16(u8* out, u16 value) noexcept {
+    out[0] = static_cast<u8>(value & 0xFFU);
+    out[1] = static_cast<u8>(value >> 8U);
 }
 
 /// Puts a 32-bit value in little-endian order.
-void put32(std::uint8_t* out, std::uint32_t value) noexcept {
+void put32(u8* out, u32 value) noexcept {
     for (int i = 0; i < 4; ++i) {
-        out[i] = static_cast<std::uint8_t>((value >> (8U * static_cast<unsigned>(i))) & 0xFFU);
+        out[i] = static_cast<u8>((value >> (8U * static_cast<unsigned>(i))) & 0xFFU);
     }
 }
 
@@ -48,8 +50,8 @@ std::FILE* open_for_write(const std::filesystem::path& file) {
 }  // namespace
 
 /// Fills the RIFF, fmt and data chunk headers for 44100 Hz, 2 channels, 16 bits.
-std::array<std::uint8_t, 44> cd_wav_header(std::uint32_t data_bytes) noexcept {
-    std::array<std::uint8_t, 44> h{};
+std::array<u8, 44> cd_wav_header(u32 data_bytes) noexcept {
+    std::array<u8, 44> h{};
     std::memcpy(h.data(), "RIFF", 4);
     put32(h.data() + 4, 36U + data_bytes);
     std::memcpy(h.data() + 8, "WAVEfmt ", 8);
@@ -79,7 +81,7 @@ Result<WavWriter> WavWriter::create(const std::filesystem::path& file) {
         return fail(ErrorCode::io, "Cannot make the file " + part_path(file).string());
     }
     // A large buffer: the rip gives blocks of about 37 kB.
-    std::setvbuf(handle, nullptr, _IOFBF, std::size_t{1} << 20U);
+    std::setvbuf(handle, nullptr, _IOFBF, usize{1} << 20U);
     WavWriter writer(file, handle);
     const auto header = cd_wav_header(0);
     if (std::fwrite(header.data(), 1, header.size(), handle) != header.size()) {
@@ -109,11 +111,11 @@ WavWriter& WavWriter::operator=(WavWriter&& other) noexcept {
 }
 
 /// Writes the bytes after the header.
-Result<void> WavWriter::write(std::span<const std::uint8_t> audio) {
+Result<void> WavWriter::write(std::span<const u8> audio) {
     if (handle_ == nullptr) {
         return fail(ErrorCode::invalid_argument, "The WAV file is closed");
     }
-    if (bytes_ + audio.size() > std::numeric_limits<std::uint32_t>::max() - 36U) {
+    if (bytes_ + audio.size() > std::numeric_limits<u32>::max() - 36U) {
         return fail(ErrorCode::invalid_argument, "A WAV file cannot be larger than 4 GiB");
     }
     if (!audio.empty() && std::fwrite(audio.data(), 1, audio.size(), handle_) != audio.size()) {
@@ -131,7 +133,7 @@ Result<void> WavWriter::finish() {
     if (bytes_ % kFrameBytes != 0) {
         return fail(ErrorCode::invalid_argument, "The audio does not end at a whole sample frame");
     }
-    const auto header = cd_wav_header(static_cast<std::uint32_t>(bytes_));
+    const auto header = cd_wav_header(static_cast<u32>(bytes_));
     const bool written =
         std::fseek(handle_, 0, SEEK_SET) == 0 && std::fwrite(header.data(), 1, header.size(), handle_) == header.size();
     const bool closed = std::fclose(std::exchange(handle_, nullptr)) == 0;
