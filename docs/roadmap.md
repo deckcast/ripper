@@ -195,6 +195,8 @@ Dub makes CD-i titles: interactive discs for CD-i players and emulators. The for
 | 7 | Tests: test discs boot in an emulator (with player firmware that the user supplies) and on real players |
 | 8 | Later: CD-i Digital Video (MPEG-1) sectors, when a public description is available |
 
+State: steps 1 and 2 are done in core. Step 3 has the project model, the project file and the rate check (`libs/cdi`, see [cdi.md](cdi.md)); the workspace is not done. Step 6 makes the BIN/CUE image; the burn is not done. The disc holds a stand-in player until step 5 is done.
+
 ## Not planned now
 
 - A pressed-SACD cutting master and the SACD disc mark: they need licensed tools (milestone 8 gives the masters for a facility).
