@@ -15,7 +15,7 @@
 #include <filesystem>
 #include <span>
 
-namespace dc::ripper {
+namespace dc::dub {
 
 /// Writes one WAV file of CD audio. It writes to "<file>.part" and gives the file its name only in
 /// finish(), so a rip that stops leaves no file that looks complete.
@@ -63,4 +63,4 @@ private:
 /// Makes the 44-byte header of a WAV file of CD audio with data_bytes of audio.
 [[nodiscard]] std::array<std::uint8_t, 44> cd_wav_header(std::uint32_t data_bytes) noexcept;
 
-}  // namespace dc::ripper
+}  // namespace dc::dub

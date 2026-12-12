@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <string>
 
-namespace dc::ripper {
+namespace dc::dub {
 
 /// The number of CD sectors (frames) in one second.
 inline constexpr std::int64_t kSectorsPerSecond = 75;
@@ -23,4 +23,4 @@ inline constexpr std::int64_t kSectorsPerSecond = 75;
 /// recorded rip.
 [[nodiscard]] std::string format_date_utc(std::int64_t ms_since_1970);
 
-}  // namespace dc::ripper
+}  // namespace dc::dub

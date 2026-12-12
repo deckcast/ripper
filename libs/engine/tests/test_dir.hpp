@@ -12,7 +12,7 @@
 #include <system_error>
 #include <vector>
 
-namespace dc::ripper::test {
+namespace dc::dub::test {
 
 /// A new empty folder for one test. The folder and its files are removed at the end.
 class TestDir {
@@ -21,7 +21,7 @@ public:
     TestDir() {
         const auto* info = ::testing::UnitTest::GetInstance()->current_test_info();
         path_ = std::filesystem::temp_directory_path() /
-                ("ripper_test_" + std::string(info->test_suite_name()) + "_" + info->name());
+                ("dub_test_" + std::string(info->test_suite_name()) + "_" + info->name());
         std::error_code ec;
         std::filesystem::remove_all(path_, ec);
         std::filesystem::create_directories(path_);
@@ -49,4 +49,4 @@ inline std::vector<std::uint8_t> read_file(const std::filesystem::path& file) {
     return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
 }
 
-}  // namespace dc::ripper::test
+}  // namespace dc::dub::test

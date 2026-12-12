@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 The DeckCast authors
 
-// deckcast-ripper: the window program of DeckCast Ripper.
+// deckcast-dub: the window program of DeckCast Dub.
 //
 // Options:
 //   --demo              Use the demo disc in place of the CD drives.
 //   --screenshot FILE   Draw the window with the demo disc during a rip into a PNG file, and stop.
 //   --database-dialog   With --screenshot: draw the dialog "Connect to a database?" in place of the rip.
+//   --start-page        With --screenshot: draw the start page in place of the rip.
 //   --dark              Use the dark theme.
 //   --version           Write the version, the repository, the licence and the components, and stop.
 
@@ -20,7 +21,7 @@
 #include <utility>
 
 #include <deckcast/db/profile.hpp>
-#include <deckcast/ripper/version.hpp>
+#include <deckcast/dub/version.hpp>
 #include <deckcast/ui/image.hpp>
 #include <deckcast/ui/surface.hpp>
 #include <deckcast/ui/ui.hpp>
@@ -34,7 +35,7 @@
 namespace {
 
 namespace ui = dc::ui;
-namespace app = dc::ripper::app;
+namespace app = dc::dub::app;
 
 /// The command-line options.
 struct Args {
@@ -43,6 +44,7 @@ struct Args {
     bool version{false};
     std::string screenshot;
     bool database_dialog{false};
+    bool start_page{false};
 };
 
 /// Reads the options. Unknown options are ignored, so that system options do not stop the program.
@@ -55,6 +57,8 @@ Args parse_args(int argc, char** argv) {
             a.dark = true;
         } else if (std::strcmp(argv[i], "--version") == 0) {
             a.version = true;
+        } else if (std::strcmp(argv[i], "--start-page") == 0) {
+            a.start_page = true;
         } else if (std::strcmp(argv[i], "--database-dialog") == 0) {
             a.database_dialog = true;
         } else if (std::strcmp(argv[i], "--screenshot") == 0 && i + 1 < argc) {
@@ -65,7 +69,7 @@ Args parse_args(int argc, char** argv) {
 }
 
 /// Opens the demo library: a database in memory, so the demo does not change the library of the user.
-dc::Result<std::unique_ptr<dc::ripper::RipCatalog>> demo_catalog() {
+dc::Result<std::unique_ptr<dc::dub::RipCatalog>> demo_catalog() {
     auto catalog = app::memory_catalog();
     if (catalog.ok()) {
         catalog.value()->set_name("Demo library (in memory)");
@@ -78,7 +82,7 @@ app::CatalogOpener shared_opener() {
     if (!dc::db::find_profile().ok()) {
         return {};
     }
-    return dc::ripper::RipCatalog::open_shared;
+    return dc::dub::RipCatalog::open_shared;
 }
 
 /// Draws the window with the demo disc, without a window system, into a PNG file.
@@ -111,6 +115,7 @@ int screenshot(const Args& a) {
     drain();
     window.wait_for_cover();
     drain();
+    window.show_page(a.start_page ? app::Page::start : app::Page::copy_disc);
     if (a.database_dialog) {
         window.show_database_dialog();
     } else {
@@ -127,7 +132,7 @@ int screenshot(const Args& a) {
     root.paint(surface.begin());
     surface.end();
     if (auto ok = ui::write_png(surface.to_image(), a.screenshot); !ok.ok()) {
-        std::fprintf(stderr, "deckcast-ripper: %s\n", ok.error().message.c_str());
+        std::fprintf(stderr, "deckcast-dub: %s\n", ok.error().message.c_str());
         return 1;
     }
     return 0;
@@ -139,7 +144,7 @@ int screenshot(const Args& a) {
 int main(int argc, char** argv) {
     const Args a = parse_args(argc, argv);
     if (a.version) {
-        std::printf("%s", dc::format_about(dc::ripper::about_info()).c_str());
+        std::printf("%s", dc::format_about(dc::dub::about_info()).c_str());
         return 0;
     }
     if (!a.screenshot.empty()) {
@@ -148,15 +153,15 @@ int main(int argc, char** argv) {
 
     auto created = ui::App::create();
     if (!created.ok()) {
-        std::fprintf(stderr, "deckcast-ripper: %s\n", created.error().message.c_str());
+        std::fprintf(stderr, "deckcast-dub: %s\n", created.error().message.c_str());
         return 1;
     }
     auto application = std::move(created).value();
     auto opened =
-        application->open_window({std::string(dc::ripper::program_name()), {1280, 800}, {900, 560}},
+        application->open_window({std::string(dc::dub::program_name()), {1280, 800}, {900, 560}},
                                  ui::Theme::make(ui::Product::ripper, a.dark ? ui::Mode::dark : ui::Mode::light));
     if (!opened.ok()) {
-        std::fprintf(stderr, "deckcast-ripper: %s\n", opened.error().message.c_str());
+        std::fprintf(stderr, "deckcast-dub: %s\n", opened.error().message.c_str());
         return 1;
     }
     ui::Window& window = *opened.value();
@@ -166,6 +171,7 @@ int main(int argc, char** argv) {
         window.root(), [&application](std::function<void()> fn) { application->post(std::move(fn)); },
         std::move(source), app::load_settings(file), file, a.demo ? app::CatalogOpener(demo_catalog) : shared_opener(),
         true);
-    main_window.set_about(dc::ripper::about_info());
+    main_window.set_about(dc::dub::about_info());
+    main_window.set_quit([&application] { application->quit(); });
     return application->run();
 }

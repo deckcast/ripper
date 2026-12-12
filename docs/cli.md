@@ -1,6 +1,6 @@
 # The command-line program
 
-`deckcast-ripper-cli` rips an audio CD without a window. It uses the same rip engine as the window program. Use it in scripts, on computers with no window system, and to test a drive.
+`deckcast-dub-cli` rips an audio CD without a window. It uses the same rip engine as the window program. Use it in scripts, on computers with no window system, and to test a drive.
 
 ## Commands
 
@@ -16,7 +16,7 @@
 
 ## Options
 
-Run `deckcast-ripper-cli help` for the full list. The most important options are:
+Run `deckcast-dub-cli help` for the full list. The most important options are:
 
 | Option | Effect |
 | --- | --- |
@@ -53,7 +53,7 @@ Until now, the rip engine is tested with an emulated disc only. Do these steps t
 
 1. On Linux, make sure that your user can read the drive: `ls -l /dev/sr0`. Add your user to the `cdrom` or `optical` group if necessary.
 2. Put in a popular commercial CD, because AccurateRip is more likely to have it.
-3. Run `deckcast-ripper-cli info`. Check the track times and the pregaps against the times on the case or in another program.
-4. Run `deckcast-ripper-cli offset` with this disc, then with a second disc that AccurateRip has. It shows the offset of the drive offset list and the offset that the discs give.
-5. Run `deckcast-ripper-cli rip --offset <offset> --out ~/ripper-test`.
+3. Run `deckcast-dub-cli info`. Check the track times and the pregaps against the times on the case or in another program.
+4. Run `deckcast-dub-cli offset` with this disc, then with a second disc that AccurateRip has. It shows the offset of the drive offset list and the offset that the discs give.
+5. Run `deckcast-dub-cli rip --offset <offset> --out ~/dub-test`.
 6. Each track must show "secure" and "accurate". Keep the log (`.log`) and the CUE sheet (`.cue`) for the report.

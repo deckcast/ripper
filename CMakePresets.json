@@ -13,7 +13,7 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
         "DC_WARNINGS_AS_ERRORS": "ON",
-        "RIPPER_BUILD_BENCHMARKS": "ON"
+        "DUB_BUILD_BENCHMARKS": "ON"
       }
     },
     {
@@ -151,7 +151,7 @@
       "inherits": "linux-gcc",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "RIPPER_BUILD_TESTS": "OFF"
+        "DUB_BUILD_TESTS": "OFF"
       }
     }
   ],

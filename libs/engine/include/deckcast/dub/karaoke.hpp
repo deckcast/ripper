@@ -10,8 +10,8 @@
 #include <deckcast/base/result.hpp>
 #include <deckcast/cd/cdg.hpp>
 #include <deckcast/cd/toc.hpp>
-#include <deckcast/ripper/gap_plan.hpp>
-#include <deckcast/ripper/raw_reader.hpp>
+#include <deckcast/dub/gap_plan.hpp>
+#include <deckcast/dub/raw_reader.hpp>
 
 #include <atomic>
 #include <cstdint>
@@ -21,7 +21,7 @@
 #include <span>
 #include <vector>
 
-namespace dc::ripper {
+namespace dc::dub {
 
 /// How the drive gives the CD+G data of a disc.
 struct CdgFormat {
@@ -78,4 +78,4 @@ struct CdgReport {
                                         const std::function<void(std::size_t, double)>& progress = {},
                                         const std::atomic<bool>* cancel = nullptr);
 
-}  // namespace dc::ripper
+}  // namespace dc::dub

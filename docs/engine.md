@@ -1,27 +1,27 @@
 # The rip engine
 
-The rip engine is the library `ripper_engine` in `libs/engine`, namespace `dc::ripper`. It has no UI. The window program and the command-line program use it on a worker thread.
+The rip engine is the library `dub_engine` in `libs/engine`, namespace `dc::dub`. It has no UI. The window program and the command-line program use it on a worker thread.
 
 ## Contents
 
 | Header | Contents |
 | --- | --- |
-| `deckcast/ripper/disc.hpp` | `DiscInfo`, `read_disc`, `identify_disc` and `to_disc_toc`: the TOC, CD-TEXT, pregaps, ISRCs, catalogue number and disc IDs |
-| `deckcast/ripper/album.hpp` | `AlbumMetadata`, `TrackMetadata`, `album_from_cd_text`, `album_from_release`, `empty_album` and `track_tags` |
-| `deckcast/ripper/accuraterip_db.hpp` | `AccurateRipData` and `fetch_accuraterip` |
-| `deckcast/ripper/cover_art.hpp` | `fetch_cover_art`, `embed_cover`, `write_cover_file` and `image_mime_type`: the front cover from the Cover Art Archive |
-| `deckcast/ripper/ctdb.hpp` | `fetch_ctdb` (the CTDB lookup), `fetch_ctdb_parity` (the repair data) and `submit_ctdb`. The checksums, the check, the repair and the submission form are in core (`deckcast/cd/ctdb.hpp`) |
-| `deckcast/ripper/drive_offset.hpp` | `load_drive_offsets`, `fetch_drive_offsets`, `drive_offset_of`, `detect_offset_with_disc` and `add_key_disc`: the read offset of the drive |
-| `deckcast/ripper/user_dirs.hpp` | `config_dir`, `home_dir`, `drive_offsets_file` and `ctdb_user_id`: the settings folder of Ripper |
-| `deckcast/ripper/raw_reader.hpp` | `RawSectorReader` and `DriveRawReader`: raw sectors of any type, with the sub-channel |
-| `deckcast/ripper/karaoke.hpp` | `CdgFormat`, `detect_cdg`, `rip_cdg`, `CdgReport` and `cdg_file_for` |
-| `deckcast/ripper/disc_image.hpp` | `ImageSettings`, `ImageReport`, `rip_image`, `make_image_cue_sheet` and `data_sector_mode` |
-| `deckcast/ripper/gap_plan.hpp` | `GapMode`, `TrackFile` and `plan_track_files` |
-| `deckcast/ripper/wav_writer.hpp` | `WavWriter` and `cd_wav_header` |
-| `deckcast/ripper/cue_sheet.hpp` | `CueTrackFile` and `make_cue_sheet` |
-| `deckcast/ripper/rip_session.hpp` | `RipSettings`, `TrackResult`, `RipReport`, `CtdbRepairReport`, `RipEvents`, `rip_album`, `rip_cdg_files` and `image_path` |
-| `deckcast/ripper/time_format.hpp` | `format_sector_time` ("m:ss.ff") and `format_size` |
-| `deckcast/ripper/version.hpp` | `version` and `program_name` |
+| `deckcast/dub/disc.hpp` | `DiscInfo`, `read_disc`, `identify_disc` and `to_disc_toc`: the TOC, CD-TEXT, pregaps, ISRCs, catalogue number and disc IDs |
+| `deckcast/dub/album.hpp` | `AlbumMetadata`, `TrackMetadata`, `album_from_cd_text`, `album_from_release`, `empty_album` and `track_tags` |
+| `deckcast/dub/accuraterip_db.hpp` | `AccurateRipData` and `fetch_accuraterip` |
+| `deckcast/dub/cover_art.hpp` | `fetch_cover_art`, `embed_cover`, `write_cover_file` and `image_mime_type`: the front cover from the Cover Art Archive |
+| `deckcast/dub/ctdb.hpp` | `fetch_ctdb` (the CTDB lookup), `fetch_ctdb_parity` (the repair data) and `submit_ctdb`. The checksums, the check, the repair and the submission form are in core (`deckcast/cd/ctdb.hpp`) |
+| `deckcast/dub/drive_offset.hpp` | `load_drive_offsets`, `fetch_drive_offsets`, `drive_offset_of`, `detect_offset_with_disc` and `add_key_disc`: the read offset of the drive |
+| `deckcast/dub/user_dirs.hpp` | `config_dir`, `home_dir`, `drive_offsets_file` and `ctdb_user_id`: the settings folder of Dub |
+| `deckcast/dub/raw_reader.hpp` | `RawSectorReader` and `DriveRawReader`: raw sectors of any type, with the sub-channel |
+| `deckcast/dub/karaoke.hpp` | `CdgFormat`, `detect_cdg`, `rip_cdg`, `CdgReport` and `cdg_file_for` |
+| `deckcast/dub/disc_image.hpp` | `ImageSettings`, `ImageReport`, `rip_image`, `make_image_cue_sheet` and `data_sector_mode` |
+| `deckcast/dub/gap_plan.hpp` | `GapMode`, `TrackFile` and `plan_track_files` |
+| `deckcast/dub/wav_writer.hpp` | `WavWriter` and `cd_wav_header` |
+| `deckcast/dub/cue_sheet.hpp` | `CueTrackFile` and `make_cue_sheet` |
+| `deckcast/dub/rip_session.hpp` | `RipSettings`, `TrackResult`, `RipReport`, `CtdbRepairReport`, `RipEvents`, `rip_album`, `rip_cdg_files` and `image_path` |
+| `deckcast/dub/time_format.hpp` | `format_sector_time` ("m:ss.ff") and `format_size` |
+| `deckcast/dub/version.hpp` | `version` and `program_name` |
 
 ## The steps of a rip
 
@@ -70,4 +70,4 @@ The tests rip an emulated disc (`external/core/libs/cd/tests/emulated_disc.hpp`)
 
 ## Benchmarks
 
-`ripper_engine_bench` measures the time format, the gap plan of 99 tracks, the WAV writer (10 s of audio), and the rip of 10 s from the emulated disc, with WAV output and with the FLAC encode. It also measures the `.cdg` files of one minute and a disc image of one minute. Core measures the CTDB checksums.
+`dub_engine_bench` measures the time format, the gap plan of 99 tracks, the WAV writer (10 s of audio), and the rip of 10 s from the emulated disc, with WAV output and with the FLAC encode. It also measures the `.cdg` files of one minute and a disc image of one minute. Core measures the CTDB checksums.

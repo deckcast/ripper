@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 The DeckCast authors
 
-#include "deckcast/ripper/karaoke.hpp"
+#include "deckcast/dub/karaoke.hpp"
 
 #include <algorithm>
 #include <cstring>
 #include <fstream>
 #include <system_error>
 
-namespace dc::ripper {
+namespace dc::dub {
 
 namespace {
 
@@ -236,4 +236,4 @@ Result<CdgReport> rip_cdg(RawSectorReader& reader, const cd::Toc& toc, const Cdg
     return report;
 }
 
-}  // namespace dc::ripper
+}  // namespace dc::dub

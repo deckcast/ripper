@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 The DeckCast authors
 
-#include "deckcast/ripper/disc.hpp"
+#include "deckcast/dub/disc.hpp"
 
 #include <algorithm>
 
-namespace dc::ripper {
+namespace dc::dub {
 
 namespace {
 
@@ -149,4 +149,4 @@ bool drive_has_c2(cd::Drive& drive, std::int32_t lba) {
     return drive.read_audio(lba, 1, cd::C2Mode::pointers, cd::SubchannelMode::none, buffer).ok();
 }
 
-}  // namespace dc::ripper
+}  // namespace dc::dub

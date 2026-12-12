@@ -4,20 +4,27 @@
 #pragma once
 
 /// @file
-/// The folders of the user for Ripper files: the settings folder, and the files in it that the
+/// The folders of the user for Dub files: the settings folder, and the files in it that the
 /// window program and the command-line program share (the drive offset list and the CTDB identifier).
 
 #include <filesystem>
 #include <string>
+#include <string_view>
 
-namespace dc::ripper {
+namespace dc::dub {
 
 /// Gives the home folder of the user, or an empty path.
 [[nodiscard]] std::filesystem::path home_dir();
 
-/// Gives the settings folder of Ripper: %APPDATA%\DeckCast Ripper on Windows,
-/// ~/Library/Application Support/DeckCast Ripper on macOS, and $XDG_CONFIG_HOME/deckcast-ripper
-/// (or ~/.config/deckcast-ripper) on other systems.
+/// Gives the settings folder of a program, without a check that it is there: %APPDATA%\<title_name> on
+/// Windows, ~/Library/Application Support/<title_name> on macOS, and $XDG_CONFIG_HOME/<lower_name>
+/// (or ~/.config/<lower_name>) on other systems.
+[[nodiscard]] std::filesystem::path settings_dir(std::string_view title_name, std::string_view lower_name);
+
+/// Gives the settings folder of Dub: %APPDATA%\DeckCast Dub on Windows,
+/// ~/Library/Application Support/DeckCast Dub on macOS, and $XDG_CONFIG_HOME/deckcast-dub
+/// (or ~/.config/deckcast-dub) on other systems. When that folder is not there and the folder of
+/// Ripper (the earlier name of Dub) is there, it moves the Ripper folder to the Dub name first.
 [[nodiscard]] std::filesystem::path config_dir();
 
 /// Gives the cache file of the AccurateRip drive offset list in the settings folder.
@@ -28,4 +35,4 @@ namespace dc::ripper {
 /// data. When the file cannot be written, the identifier is used for this run only.
 [[nodiscard]] std::string ctdb_user_id(const std::filesystem::path& file);
 
-}  // namespace dc::ripper
+}  // namespace dc::dub

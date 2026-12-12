@@ -4,16 +4,16 @@
 #pragma once
 
 /// @file
-/// The command line of deckcast-ripper-cli.
+/// The command line of deckcast-dub-cli.
 
 #include <deckcast/base/result.hpp>
-#include <deckcast/ripper/rip_session.hpp>
+#include <deckcast/dub/rip_session.hpp>
 
 #include <optional>
 #include <string>
 #include <vector>
 
-namespace dc::ripper::cli {
+namespace dc::dub::cli {
 
 /// What the program does.
 enum class Command {
@@ -58,4 +58,4 @@ struct Options {
 /// names the bad argument.
 [[nodiscard]] Result<Options> parse_options(const std::vector<std::string>& args);
 
-}  // namespace dc::ripper::cli
+}  // namespace dc::dub::cli

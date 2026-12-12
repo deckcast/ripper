@@ -1,11 +1,30 @@
 # The window program
 
-`deckcast-ripper` is the window program of Ripper. It uses the `dc_ui` toolkit and the rip engine.
+`deckcast-dub` is the window program of Dub. It uses the `dc_ui` toolkit and the rip engine.
 
-![The main window during a rip of the demo disc](images/main-window-light.png)
+![The start page](images/start-page-light.png)
 
-## Use
+## Layout
 
+The window has these parts. See the interface plan in [roadmap.md](roadmap.md#interface-plan).
+
+| Part | Contents |
+| --- | --- |
+| Menu bar | **File** (Open, Open folder, Save, Save as, Import CUE sheet, Quit), **View** (the start page and the tabs), **Tools** (Database...) and **Help** (About DeckCast Dub). Ctrl+O, Ctrl+Shift+O, Ctrl+S, Ctrl+Shift+S and Ctrl+Q are the shortcuts. The menu items without a function at this time are disabled |
+| Header | **Start** (the start page), the tabs **Create**, **Copy**, **Burn** and **Explore**, and **Database...** |
+| Sub-tabs | The pages of the tab. Create: Audio CD, DVD-Video menus, DVD programming, Data disc, Floppy, Image file, Folder. Copy: CD or DVD, Floppy. Burn: Disc or floppy, USB drive. Explore: Files, Sessions, Lost files |
+| Devices | The drives. Click a drive to show its page |
+| Jobs | The job that runs, with its progress |
+
+The start page shows the four tasks. To start Dub on the last page that you used, clear **Show this page when Dub starts**.
+
+At this time, only **Copy › CD or DVD** works: it rips an audio CD. The other pages tell what they will do and the milestone of the roadmap that adds them.
+
+![Copy › CD or DVD during a rip of the demo disc](images/main-window-light.png)
+
+## Rip a CD
+
+1. Click **Copy**, then **CD or DVD**.
 1. When the window opens, choose a database in the dialog **Connect to a database?**, or click **No database** to work with the files only. **Database...** shows the dialog again. See [library.md](library.md#connect-to-a-database).
 2. Put an audio CD in the drive. The program reads the disc when it starts. Click **Read disc** after you change the disc.
 3. The program gets the album data from MusicBrainz, and the front cover from the Cover Art Archive. The cover is on the right of the track table. When MusicBrainz has more than one release, select the correct release in the list on the right of the album fields. The last item of the list uses the CD-TEXT of the disc.
@@ -30,19 +49,20 @@ Click **About** in the header to show the About box. The About box shows the ver
 
 ## Settings
 
-The program keeps the output folder, the format, the gap mode, the read offset, **Disc image** and **Add to library** in `settings.json`:
+The program keeps the output folder, the format, the gap mode, the read offset, **Disc image**, **Add to library**, **Show this page when Dub starts** and the last page in `settings.json`:
 
 | System | Folder |
 | --- | --- |
-| Windows | `%APPDATA%\DeckCast Ripper` |
-| macOS | `~/Library/Application Support/DeckCast Ripper` |
-| Linux | `$XDG_CONFIG_HOME/deckcast-ripper` (usually `~/.config/deckcast-ripper`) |
+| Windows | `%APPDATA%\DeckCast Dub` |
+| macOS | `~/Library/Application Support/DeckCast Dub` |
+| Linux | `$XDG_CONFIG_HOME/deckcast-dub` (usually `~/.config/deckcast-dub`) |
 
 ## Options
 
 | Option | Effect |
 | --- | --- |
 | `--demo` | Uses a demo disc in place of the CD drives, and a library in memory for **Shared DeckCast library**. You can try the program without a drive, and your library does not change |
+| `--start-page` | With `--screenshot`: draws the start page in place of the rip |
 | `--database-dialog` | With `--screenshot`: draws the database dialog in place of the rip |
 | `--dark` | Uses the dark theme |
 | `--screenshot FILE` | Draws the window with the demo disc during a rip into a PNG file, and stops. It needs no window system |
@@ -53,7 +73,8 @@ The program keeps the output folder, the format, the gap mode, the read offset, 
 | File | Contents |
 | --- | --- |
 | `app/main.cpp` | The options, the native window and the screenshot mode |
-| `app/main_window.cpp` | The widgets, the states (no disc, reading, ready, ripping) and the worker thread |
+| `app/shell.cpp` | The frame: the menu bar, the tabs, the sub-tabs, the rail, the start page and the pages that are not ready |
+| `app/main_window.cpp` | The rip widgets on Copy › CD or DVD, the states (no disc, reading, ready, ripping) and the worker thread |
 | `app/disc_source.cpp` | The drives of the system (with MusicBrainz and AccurateRip) and the demo disc |
 | `app/app_settings.cpp` | The settings file |
 

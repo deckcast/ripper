@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 The DeckCast authors
 
-#include "deckcast/ripper/drive_offset.hpp"
+#include "deckcast/dub/drive_offset.hpp"
 
 #include <algorithm>
 #include <cstdio>
@@ -11,7 +11,7 @@
 #include <string>
 #include <system_error>
 
-namespace dc::ripper {
+namespace dc::dub {
 
 namespace {
 
@@ -199,4 +199,4 @@ Result<KeyDiscResult> add_key_disc(const std::filesystem::path& file, const std:
     return out;
 }
 
-}  // namespace dc::ripper
+}  // namespace dc::dub

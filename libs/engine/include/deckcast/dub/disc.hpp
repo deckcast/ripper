@@ -14,15 +14,15 @@
 #include <deckcast/cd/drive.hpp>
 #include <deckcast/cd/mmc.hpp>
 #include <deckcast/cd/toc.hpp>
+#include <deckcast/dub/karaoke.hpp>
 #include <deckcast/net/metadata.hpp>
-#include <deckcast/ripper/karaoke.hpp>
 
 #include <cstdint>
 #include <optional>
 #include <string>
 #include <vector>
 
-namespace dc::ripper {
+namespace dc::dub {
 
 /// The facts of one disc.
 struct DiscInfo {
@@ -71,4 +71,4 @@ struct DiscInfo {
 /// that refuses the read does not give them.
 [[nodiscard]] bool drive_has_c2(cd::Drive& drive, std::int32_t lba = 0);
 
-}  // namespace dc::ripper
+}  // namespace dc::dub

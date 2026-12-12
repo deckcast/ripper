@@ -6,14 +6,14 @@
 /// @file
 /// The CUE sheet of a rip with one file for each track, in each gap mode.
 
-#include <deckcast/ripper/album.hpp>
-#include <deckcast/ripper/gap_plan.hpp>
+#include <deckcast/dub/album.hpp>
+#include <deckcast/dub/gap_plan.hpp>
 
 #include <cstdint>
 #include <string>
 #include <vector>
 
-namespace dc::ripper {
+namespace dc::dub {
 
 /// One track file of a CUE sheet.
 struct CueTrackFile {
@@ -34,4 +34,4 @@ struct CueTrackFile {
 [[nodiscard]] std::string make_cue_sheet(const AlbumMetadata& album, const std::vector<CueTrackFile>& files,
                                          GapMode mode, const std::string& catalog, const std::string& comment);
 
-}  // namespace dc::ripper
+}  // namespace dc::dub

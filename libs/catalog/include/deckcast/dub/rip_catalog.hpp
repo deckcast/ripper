@@ -4,10 +4,10 @@
 #pragma once
 
 /// @file
-/// The rip catalog: Ripper's part of the shared DeckCast database. After a rip, the catalog adds the
+/// The rip catalog: Dub's part of the shared DeckCast database. After a rip, the catalog adds the
 /// files to the music library and records the rip (the disc, the drive, the CRCs and the AccurateRip
-/// result of each track) in the tables of the module "ripper". All changes go into the change log with
-/// the origin "ripper", so Floor, Air, Label and Vox see the new tracks.
+/// result of each track) in the tables of the module "dub". All changes go into the change log with
+/// the origin "dub", so Floor, Air, Label and Vox see the new tracks.
 ///
 /// A RipCatalog is for one thread at a time, as its connection is. Do not use it on the UI thread:
 /// a server database can be slow.
@@ -16,10 +16,10 @@
 #include <deckcast/db/changes.hpp>
 #include <deckcast/db/connection.hpp>
 #include <deckcast/db/migrate.hpp>
+#include <deckcast/dub/album.hpp>
+#include <deckcast/dub/disc.hpp>
+#include <deckcast/dub/rip_session.hpp>
 #include <deckcast/library/library.hpp>
-#include <deckcast/ripper/album.hpp>
-#include <deckcast/ripper/disc.hpp>
-#include <deckcast/ripper/rip_session.hpp>
 
 #include <cstdint>
 #include <filesystem>
@@ -31,15 +31,15 @@
 #include <utility>
 #include <vector>
 
-namespace dc::ripper {
+namespace dc::dub {
 
-/// The origin of the changes of Ripper in the change log.
-inline constexpr std::string_view kCatalogOrigin = "ripper";
+/// The origin of the changes of Dub in the change log.
+inline constexpr std::string_view kCatalogOrigin = "dub";
 
-/// The schema module of the Ripper tables in the shared database.
-inline constexpr std::string_view kCatalogModule = "ripper";
+/// The schema module of the Dub tables in the shared database.
+inline constexpr std::string_view kCatalogModule = "dub";
 
-/// The schema version of the Ripper tables that this code writes.
+/// The schema version of the Dub tables that this code writes.
 inline constexpr int kCatalogSchemaVersion = 1;
 
 /// The ID of a rip in the catalog. IDs start at 1.
@@ -90,7 +90,7 @@ struct RipRecord {
 [[nodiscard]] RipRecord make_rip_record(const DiscInfo& disc, const AlbumMetadata& album, const RipSettings& settings,
                                         const RipReport& report, std::int64_t ripped_at_ms);
 
-/// Gives the schema steps of the Ripper tables for a back end.
+/// Gives the schema steps of the Dub tables for a back end.
 [[nodiscard]] std::span<const db::Migration> catalog_schema(db::Backend backend) noexcept;
 
 /// The result of RipCatalog::add_rip().
@@ -101,14 +101,14 @@ struct AddedRip {
     std::vector<std::string> notes;  ///< The files that the library could not read, with the reason.
 };
 
-/// Ripper's part of the shared database.
+/// Dub's part of the shared database.
 class RipCatalog {
 public:
     /// Opens the shared database of the user: the profile that db::find_profile() finds, or the
-    /// default SQLite file. Makes or updates the library tables and the Ripper tables.
+    /// default SQLite file. Makes or updates the library tables and the Dub tables.
     [[nodiscard]] static Result<std::unique_ptr<RipCatalog>> open_shared();
 
-    /// Uses a connection that is already open. Makes or updates the library tables and the Ripper tables.
+    /// Uses a connection that is already open. Makes or updates the library tables and the Dub tables.
     [[nodiscard]] static Result<std::unique_ptr<RipCatalog>> open(std::unique_ptr<db::Connection> connection);
 
     /// Closes the database.
@@ -153,4 +153,4 @@ private:
     std::string name_;
 };
 
-}  // namespace dc::ripper
+}  // namespace dc::dub

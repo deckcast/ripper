@@ -13,18 +13,18 @@
 #include <system_error>
 #include <vector>
 
-#include "deckcast/ripper/disc_image.hpp"
-#include "deckcast/ripper/gap_plan.hpp"
-#include "deckcast/ripper/karaoke.hpp"
-#include "deckcast/ripper/rip_session.hpp"
-#include "deckcast/ripper/time_format.hpp"
-#include "deckcast/ripper/wav_writer.hpp"
+#include "deckcast/dub/disc_image.hpp"
+#include "deckcast/dub/gap_plan.hpp"
+#include "deckcast/dub/karaoke.hpp"
+#include "deckcast/dub/rip_session.hpp"
+#include "deckcast/dub/time_format.hpp"
+#include "deckcast/dub/wav_writer.hpp"
 #include "emulated_disc.hpp"
 #include "raw_disc.hpp"
 
 namespace {
 
-namespace ripper = dc::ripper;
+namespace dub = dc::dub;
 
 /// A temporary folder that is removed at the end.
 class BenchDir {
@@ -53,7 +53,7 @@ private:
 void BM_FormatSectorTime99Tracks(benchmark::State& state) {
     for (auto _ : state) {
         for (std::int64_t track = 0; track < 99; ++track) {
-            benchmark::DoNotOptimize(ripper::format_sector_time(track * 3'333 + 17));
+            benchmark::DoNotOptimize(dub::format_sector_time(track * 3'333 + 17));
         }
     }
     state.SetItemsProcessed(state.iterations() * 99);
@@ -73,18 +73,18 @@ void BM_PlanTrackFiles99Tracks(benchmark::State& state) {
     }
     toc.leadout = 99 * 3000;
     for (auto _ : state) {
-        benchmark::DoNotOptimize(ripper::plan_track_files(toc, pregaps, ripper::GapMode::append_to_next));
+        benchmark::DoNotOptimize(dub::plan_track_files(toc, pregaps, dub::GapMode::append_to_next));
     }
 }
 BENCHMARK(BM_PlanTrackFiles99Tracks);
 
 /// Writes 10 s of CD audio to a WAV file, in blocks of 16 sectors as the rip gives them.
 void BM_WavWriter10Seconds(benchmark::State& state) {
-    BenchDir dir("ripper_bench_wav");
+    BenchDir dir("dub_bench_wav");
     const std::vector<std::uint8_t> block(16 * 2352, 0x5A);
     const int blocks = 10 * 75 / 16;
     for (auto _ : state) {
-        auto writer = ripper::WavWriter::create(dir.path() / "bench.wav");
+        auto writer = dub::WavWriter::create(dir.path() / "bench.wav");
         for (int i = 0; i < blocks; ++i) {
             benchmark::DoNotOptimize(writer.value().write(block).ok());
         }
@@ -96,12 +96,12 @@ BENCHMARK(BM_WavWriter10Seconds)->Unit(benchmark::kMillisecond);
 
 /// Rips an album of 10 s (three tracks) from an emulated disc. Argument 0 keeps WAV files, 1 encodes FLAC.
 void BM_RipAlbum10Seconds(benchmark::State& state) {
-    BenchDir dir("ripper_bench_rip");
+    BenchDir dir("dub_bench_rip");
     dc::cd::test::EmulatedDisc disc({0, 250, 500}, 750);
-    auto info = ripper::identify_disc(disc.toc, {}, std::nullopt).value();
+    auto info = dub::identify_disc(disc.toc, {}, std::nullopt).value();
     info.pregaps = {0, 75, 75};
-    const auto album = ripper::empty_album(1, 3);
-    ripper::RipSettings settings;
+    const auto album = dub::empty_album(1, 3);
+    dub::RipSettings settings;
     settings.output_dir = dir.path();
     settings.overwrite = true;
     settings.write_cue = false;
@@ -112,7 +112,7 @@ void BM_RipAlbum10Seconds(benchmark::State& state) {
     }
     for (auto _ : state) {
         dc::cd::test::EmulatedReader reader(disc, true);
-        auto report = ripper::rip_album(reader, info, album, settings, std::nullopt);
+        auto report = dub::rip_album(reader, info, album, settings, std::nullopt);
         benchmark::DoNotOptimize(report.ok());
     }
     state.SetBytesProcessed(state.iterations() * 750 * 2352);
@@ -138,18 +138,18 @@ dc::cd::Toc minute_toc(bool audio) {
 
 /// Measures the .cdg files of one minute of an emulated CD+G disc: the reads, the decode and the writes.
 void BM_RipCdgMinute(benchmark::State& state) {
-    BenchDir dir("ripper_bench_cdg");
-    ripper::test::RawDisc disc(kMinute);
-    disc.set_subchannel(dc::cd::encode_rw(ripper::test::make_cdg_packs(kMinute), dc::cd::RwLayout::swap_delay));
+    BenchDir dir("dub_bench_cdg");
+    dub::test::RawDisc disc(kMinute);
+    disc.set_subchannel(dc::cd::encode_rw(dub::test::make_cdg_packs(kMinute), dc::cd::RwLayout::swap_delay));
     const auto toc = minute_toc(true);
-    const ripper::CdgFormat format{dc::cd::SubchannelMode::raw, dc::cd::RwLayout::swap_delay, 0};
-    const std::vector<ripper::TrackFile> files{
+    const dub::CdgFormat format{dc::cd::SubchannelMode::raw, dc::cd::RwLayout::swap_delay, 0};
+    const std::vector<dub::TrackFile> files{
         {0, 1, 0, 1500, 0, 0}, {1, 2, 1500, 3000, 1500, 0}, {2, 3, 3000, kMinute, 3000, 0}};
     const std::vector<std::filesystem::path> outputs{dir.path() / "1.cdg", dir.path() / "2.cdg", dir.path() / "3.cdg"};
-    ripper::CdgSettings settings;
+    dub::CdgSettings settings;
     settings.overwrite = true;
     for (auto _ : state) {
-        benchmark::DoNotOptimize(ripper::rip_cdg(disc, toc, format, files, outputs, settings));
+        benchmark::DoNotOptimize(dub::rip_cdg(disc, toc, format, files, outputs, settings));
     }
     state.SetItemsProcessed(static_cast<std::int64_t>(state.iterations()) * kMinute);
 }
@@ -157,15 +157,15 @@ BENCHMARK(BM_RipCdgMinute)->Unit(benchmark::kMillisecond);
 
 /// Measures a disc image of one minute with two reads of each sector and the SUB file.
 void BM_RipImageMinute(benchmark::State& state) {
-    BenchDir dir("ripper_bench_image");
-    ripper::test::RawDisc disc(kMinute);
-    ripper::DiscInfo info;
+    BenchDir dir("dub_bench_image");
+    dub::test::RawDisc disc(kMinute);
+    dub::DiscInfo info;
     info.toc = minute_toc(false);
-    ripper::ImageSettings settings;
+    dub::ImageSettings settings;
     settings.bin = dir.path() / "disc.bin";
     settings.overwrite = true;
     for (auto _ : state) {
-        benchmark::DoNotOptimize(ripper::rip_image(disc, info, {}, settings));
+        benchmark::DoNotOptimize(dub::rip_image(disc, info, {}, settings));
     }
     state.SetBytesProcessed(static_cast<std::int64_t>(state.iterations()) * kMinute * 2352);
 }

@@ -1,5 +1,50 @@
 # Roadmap
 
+DeckCast Dub rips, burns, images and masters floppies, CDs and DVDs. Before, its name was DeckCast Ripper, and it was only an audio CD ripper. This document gives the milestones from the ripper to the full program.
+
+## Reference designs
+
+Each `deckcast/dub-re-*` repository is a clean-room study of an older program. Each one has a `MECHANICS.md` file with the rules and the values of the original program, and the source of each value. Use these files as the specification of the behaviour. Do not copy code from the reference repositories. The reference programs are Rust programs for Windows. Dub is a C++20 program on DeckCast core, for Windows, Linux and macOS.
+
+| Repository | Content | Use in Dub |
+| --- | --- | --- |
+| `dub-re-eac` | Secure audio CD ripper: secure reads, read offset, AccurateRip, gaps, CRCs, audio CD writing, Copy CD | Rip (milestone 1), audio CD writing (milestone 2) |
+| `dub-re-imgburn` | Write, Read, Build, Verify and Discovery modes for CD, DVD and BD: ISO 9660, Joliet, UDF 1.02 to 2.60, El Torito, multisession, CD-Text, layer break, drive tools | Data discs (milestone 3), Read and Verify (milestones 2 to 4) |
+| `dub-re-buster` | Disc and disk images: about 20 file systems, about 30 image formats to read and write, file extraction and recovery | Disc images (milestone 4) |
+| `dub-re-wimg` | **Reference design for floppy imaging and mastering:** floppy formats, FAT12, FAT16 and FAT32, IMA, IMG, VFD, IMZ, VHD, floppy drives and Greaseweazle, whole drives, batch jobs | Floppies (milestone 5) |
+| `dub-re-cda` | **Reference design for CD mastering:** a disc timeline with track and index markers, pauses, fades, envelopes, ISRC, catalogue number, CD-Text, disc-at-once writing | CD mastering (milestone 6) |
+| `dub-re-dvda` | **Reference design for DVD mastering:** menus, buttons, themes, titles, chapters, a preview that operates like a DVD player, `VIDEO_TS` authoring, an ISO 9660 and UDF image | DVD mastering (milestone 7) |
+| `dub-re-psa` | SACD album projects and the SACD rule checker | Later, see [Not planned now](#not-planned-now) |
+| `dub-re-kbpro` | CD+G karaoke authoring | DeckCast Vox. Dub writes CD+G discs only (milestone 2) |
+
+## Interface plan
+
+The design canvas (draft 2) gives this layout. Each milestone puts its work in this layout.
+
+- **Start page.** Four choices: Create, Copy, Burn and Explore. Below them, the discs that Dub finds in the drives, each with a suggested task, and the recent projects. The setting "Show this page when Dub starts" is in Settings › General. When it is off, Dub opens the last tab.
+- **File menu.** Open, Open folder, Open recent, Save, Save as, Import CUE sheet, Export, Close and Quit.
+- **Create.** Audio CD (milestone 6), DVD-Video menus and DVD programming (milestone 7), Data disc (milestone 3), Floppy (milestone 5), Image file (milestone 4) and Folder (see [Create from a folder](#create-from-a-folder)).
+- **Copy.** A CD, DVD or floppy to files, to an image, to another disc, or to more than one of these in one job. Optional verification: AccurateRip and CTDB, test and copy, and a compare of each written disc with the original. Floppies through a drive, a Greaseweazle or a KryoFlux.
+- **Burn.** An image or a Dub project to a CD, DVD, BD or floppy drive, or to one or more USB drives.
+- **Explore.** Look inside a disc, a drive or an image, read only. **Files** shows the live files, the deleted files and the files that only an earlier session has. **Sessions** shows a map of the sessions and tracks, the sessions that a later session hides or writes over, and the unreadable sectors. **Lost files** searches free space for files by their headers. Recovered files go to another drive. Milestone 4 adds this tab, with the forensics of core.
+- **Devices and Jobs rail.** All drives and adapters, and the jobs in the queue, on each tab.
+
+### Create from a folder
+
+Dub examines the folder and offers the tasks that agree with its contents.
+
+| The folder has | Dub finds | Dub offers |
+| --- | --- | --- |
+| `VIDEO_TS` with IFO and VOB files | DVD-Video | Burn as it is, ISO. A DVD-Video project comes later (milestone 7, step 10) |
+| `AUDIO_TS` with AOB files | DVD-Audio | Burn as it is, ISO |
+| `BDMV` and `CERTIFICATE` | Blu-ray | Burn as it is to a BD, ISO |
+| Audio files only (FLAC, WAV, MP3 and others) | Audio | Audio CD project. If the audio is longer than 80 minutes, a set of two or more CDs, or a DVD-Audio project (milestone 7, step 11) |
+| A CUE sheet with its audio or BIN files | CD image | Open the image, burn as it is |
+| Video files (MP4, MKV, MPG and others) | Video | DVD-Video project, data disc |
+| Other files | Data | Data disc project, ISO, USB image |
+
+Before Dub burns a `VIDEO_TS` folder as it is, it checks the structure: the IFO tables and the VOB sizes must agree. Dub writes these folders as UDF 1.02 with ISO 9660, as players need.
+
 ## Milestone 1: rip a CD to tagged FLAC, verified
 
 | Step | Contents | State |
@@ -13,12 +58,106 @@
 | 7 | CTDB check with the offset search, CD+G `.cdg` files, disc images (BIN, CUE, SUB) for CD-i and data discs | Done |
 | 8 | Cover art: the front cover from the Cover Art Archive next to the track table, in the tags of each file and as `cover.jpg` | Done |
 | 9 | CTDB repair and submission, the drive offset list and key disc offset detection (engine and command-line program) | Done |
+| 10 | Rename from Ripper to Dub | Done |
+| 11 | Test and copy: read each track two times and compare the CRCs | To do |
+| 12 | CTDB repair, CTDB submission and offset detection in the window program | To do |
+| 13 | Tests of the rip on real drives, also with CD+G and CD-i discs (needs hardware) | To do |
 
-## Later milestones
+## Milestone 2: write audio CDs, copy CDs, verify
 
-- Test the rip on real drives (needs hardware), also with CD+G and CD-i discs.
-- Test and copy (read each track twice and compare the CRCs).
-- CTDB repair, CTDB submission and offset detection in the window program.
-- WAV tools and a WAV editor.
-- CD writing, CD-RW erase and Copy CD (core has the writer).
-- macOS drive access (in core).
+Core has most of the engine: `dc_cd` has disc-at-once and track-at-once writing, CD-TEXT, ISRC, the catalogue number, index marks, the write offset, CD-RW erasure and Copy CD.
+
+| Step | Contents | Reference |
+| --- | --- | --- |
+| 1 | The window layout of the [interface plan](#interface-plan): the start page, the Create, Copy, Burn and Explore tabs, the File menu and the Devices and Jobs rail. The rip moves to Copy › CD or DVD | `dub-re-imgburn` (modes) |
+| 2 | Write an audio CD from a CUE sheet with WAV or FLAC files, or from a rip in the library: write speed, number of copies, test mode, write offset | `dub-re-eac`, `dub-re-imgburn` (Write) |
+| 3 | Erase CD-RW discs. Show the disc state (blank, appendable, rewritable) and the free space | `dub-re-cda` |
+| 4 | Copy CD: read the original to a raw image (sectors and sub-channel) in the temp folder, then write each copy from that image, with one drive or with two drives. If the temp folder is too small, write each copy directly from the original. Do not write a copy from the encoded files | `dub-re-eac` |
+| 5 | Verify: compare the disc with the image, sector by sector, and log the miscompares. MD5 of the image and of the disc | `dub-re-imgburn` (Verify) |
+| 6 | CD+G discs: write the R to W sub-channel from 2448-byte BIN files | `dub-re-kbpro`, `dub-re-imgburn` |
+| 7 | Log window, exit codes and actions when the job is done (eject, close) | `dub-re-imgburn` |
+
+## Milestone 3: data discs (CD, DVD, BD)
+
+Core does not build file systems and does not write data discs at this time.
+
+| Step | Contents | Reference |
+| --- | --- | --- |
+| 1 | Core: data disc writing with MMC: write parameters (page 05h), WRITE(10), SYNCHRONIZE CACHE, CLOSE TRACK and CLOSE SESSION. Write types DAO/SAO, TAO and incremental. DVD and BD profiles | `dub-re-imgburn` (Write) |
+| 2 | Core: ISO 9660 and Joliet builder: name levels, file dates, volume labels and identifiers, files larger than 4 GiB in more than one extent | `dub-re-imgburn` (Build) |
+| 3 | Core: UDF builder: revisions 1.02, 1.50, 2.00, 2.01, 2.50 and 2.60 (with the metadata partition) | `dub-re-imgburn` |
+| 4 | Bootable discs: El Torito with BIOS and UEFI entries, the hybrid partition table for USB sticks | `dub-re-imgburn` |
+| 5 | Build mode in the window: add files and folders, see the space on the disc, write to a disc or to an ISO file | `dub-re-imgburn` |
+| 6 | Multisession discs: add a session and keep the files of the earlier sessions | `dub-re-imgburn` |
+| 7 | Dual-layer DVDs: layer break, layer 0 size. Media capacity table for CD, DVD and BD | `dub-re-imgburn` |
+| 8 | Drive tools: capabilities, tray lock, read speed, close the disc, region code | `dub-re-imgburn` |
+| 9 | Burn › USB drive: write an image to one or more USB drives as it is, or make a bootable drive from an ISO (FAT32 or NTFS, BIOS and UEFI). Verify each drive after the write. Show only removable drives and ask before Dub writes | `dub-re-imgburn` (El Torito), `dub-re-wimg` (whole drives) |
+| 10 | Create from a folder: Dub examines the folder and offers a project, a burn or an image. See [Create from a folder](#create-from-a-folder) | `dub-re-imgburn` (Build) |
+
+## Milestone 4: disc images
+
+| Step | Contents | Reference |
+| --- | --- | --- |
+| 1 | Core: image container readers and writers: ISO, BIN/CUE, CloneCD (CCD, IMG, SUB), Alcohol (MDS, MDF), Nero (NRG), DiscJuggler (CDI) | `dub-re-buster`, `dub-re-imgburn` |
+| 2 | Read mode: read a disc to ISO, BIN/CUE or CloneCD with the sub-channel. Software and hardware retries. Unreadable sectors in the log | `dub-re-imgburn` (Read), `dub-re-buster` |
+| 3 | Write an image file to a disc, with all its sessions and tracks | `dub-re-imgburn` (Write) |
+| 4 | Image browser and the Explore tab: show the files of ISO 9660, Joliet, Rock Ridge, UDF, HFS and the disk file systems of core, for an image, a disc or a drive, and extract files | `dub-re-buster` |
+| 5 | Convert images between formats. Checksum files (MD5, SHA-1, SHA-256) | `dub-re-buster` |
+| 6 | Compressed and virtual disk images: CSO, ZSO, GZ, ZIP, VHD, VHDX, VMDK, VDI, QCOW2, DMG | `dub-re-buster` |
+| 7 | Discovery: write test data and examine the surface of the disc. Speed graph | `dub-re-imgburn` (Discovery) |
+| 8 | Forensics, in core so that other programs can use it: deleted files in FAT, exFAT, NTFS, HFS, HFS+, ext and APFS, sessions and tracks that a later session hides or writes over, lost files found by their headers in free space, and forensic images (E01, Ex01, L01). Read only: Dub never writes to the source. The Explore tab shows the results (Files, Sessions, Lost files). See `external/core/docs/specs/disc-storage.md` | `dub-re-buster` |
+
+## Milestone 5: floppies (reference design: `dub-re-wimg`)
+
+| Step | Contents |
+| --- | --- |
+| 1 | Core: FAT12 and FAT16 file systems: make, read and change images. The floppy format table (160 KB to 2.88 MB, DMF and the extra formats). FAT32 read |
+| 2 | Floppy images: IMA, IMG, VFD, FLP, and IMZ (zip) files. Inject, extract, delete and rename files. Make folders. Boot sector |
+| 3 | Floppy drives: read and write one track at a time, with retries, the track and the head in each error, and "Stop on disk reading error". Format and write |
+| 4 | Greaseweazle USB adapters through the `gw` host tools, on Windows, Linux and macOS |
+| 4a | KryoFlux adapters and raw flux files: read a disk to SCP (the default) or to KryoFlux stream files, decode flux files to sector images, and write sector images through the adapter |
+| 5 | Whole drives, USB sticks and memory cards: make an image and restore it. VHD files (fixed, dynamic and differencing) |
+| 6 | Batch jobs: read many floppies, one after the other, with names from a pattern |
+| 7 | Lists of the files as text, HTML or XML |
+
+## Milestone 6: CD mastering (reference design: `dub-re-cda`)
+
+Core has the DDP 2.00 fileset, the PQ sheet and the export of a mastered album (`dc_mastering`). This milestone adds the editor.
+
+| Step | Contents |
+| --- | --- |
+| 1 | Master mode: a disc timeline with events on CD frames (1/75 s), track markers, index markers and pauses. Ripple edits, snap, undo history with names |
+| 2 | Fades (five shapes), volume and pan envelopes, two layers with crossfades. The effects of core (`dc_fx`, `dc_mastering`) in place of VST 2 plug-ins |
+| 3 | Disc data: ISRC for each track, the catalogue number, CD-Text, pre-emphasis. "Project Time Remaining" against 74 or 80 minutes |
+| 4 | Playback with the shuttle, clip check before the export |
+| 5 | Export: write the disc (milestone 2), WAV and CUE, a DDP fileset with the PQ sheet. Import CUE sheets |
+| 6 | Time formats: CD time, SMPTE, samples, seconds |
+
+## Milestone 7: DVD mastering (reference design: `dub-re-dvda`)
+
+| Step | Contents |
+| --- | --- |
+| 1 | Project model: menus with pages, buttons, text, pictures and links. Titles from video clips and slideshows, with chapters. Playlists |
+| 2 | Menu editor: safe areas, colour sets for the button states, the rules for the number of buttons and for chapter distance |
+| 3 | Themes: built-in themes. Use only art and photos with a free licence (the 80 themes of `dub-re-dvda` use original art and CC0 photos) |
+| 4 | Preview that operates like a DVD player: remote navigation, highlights, end actions, timeouts |
+| 5 | Encode with FFmpeg (`dc_media`) to NTSC or PAL DVD video |
+| 6 | Authoring: `VIDEO_TS` with IFO, VOB and BUP files, menus, highlighted buttons and chapters |
+| 7 | Make DVD: an ISO 9660 and UDF image (milestone 3), then write it, with the layer break for DVD-9 |
+| 8 | DVD programming: GPRM and SPRM registers, pre- and post-commands, button commands, and the navigation of the DVD-Video virtual machine. Command blocks by default, and a text view of the commands. The preview runs the commands |
+| 9 | Dub draws the menus itself: backgrounds, button highlights (sub-pictures) and motion menus. Dub does not need another program to make the menus |
+| 10 | Open an existing `VIDEO_TS` folder as a DVD-Video project: read the menus, titles, chapters and commands back into the project. Until this step is done, Dub burns these folders as they are |
+| 11 | DVD-Audio authoring: `AUDIO_TS` with the AOB and ATS files from a folder or a list of audio files, with an optional DVD-Video part for players without DVD-Audio |
+
+## Not planned now
+
+- SACD authoring (`dub-re-psa`): the DSD tools are licensed and not available. The rule checker and the CD layer can come later.
+- CD+G authoring (`dub-re-kbpro`): this belongs to DeckCast Vox. Dub writes CD+G discs only.
+- Vendor commands to change the DVD book type and disc changers from `dub-re-imgburn`.
+- Self-extracting floppy images from `dub-re-wimg`: they are Windows programs.
+
+## Open items
+
+- The product mark: core still has `ui::Product::ripper` with three chevrons. The suite brand gives Dub three ember flames (`#FF7A45`). Change the product in core, then change Dub.
+- The images in `docs/images` show the old name. Make them again after the change of the product mark.
+- macOS drive access is not in core at this time.

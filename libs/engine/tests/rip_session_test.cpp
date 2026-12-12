@@ -9,11 +9,11 @@
 #include <atomic>
 #include <string>
 
-#include "deckcast/ripper/rip_session.hpp"
+#include "deckcast/dub/rip_session.hpp"
 #include "emulated_disc.hpp"
 #include "test_dir.hpp"
 
-namespace dc::ripper {
+namespace dc::dub {
 namespace {
 
 using cd::test::EmulatedDisc;
@@ -256,11 +256,11 @@ TEST(RipSession, ExistingFileIsAConflict) {
 }
 
 }  // namespace
-}  // namespace dc::ripper
+}  // namespace dc::dub
 
-#include "deckcast/ripper/demo_disc.hpp"
+#include "deckcast/dub/demo_disc.hpp"
 
-namespace dc::ripper {
+namespace dc::dub {
 namespace {
 
 /// Checks that the demo disc rips securely to WAV files with the gaps of its plan.
@@ -614,4 +614,4 @@ TEST(RipSession, CtdbSubmission) {
 }
 
 }  // namespace
-}  // namespace dc::ripper
+}  // namespace dc::dub

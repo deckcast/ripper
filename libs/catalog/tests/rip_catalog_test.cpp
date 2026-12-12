@@ -12,11 +12,11 @@
 #include <cstdlib>
 #include <string>
 
-#include "deckcast/ripper/rip_catalog.hpp"
+#include "deckcast/dub/rip_catalog.hpp"
 #include "emulated_disc.hpp"
 #include "test_dir.hpp"
 
-namespace dc::ripper {
+namespace dc::dub {
 namespace {
 
 using cd::test::EmulatedDisc;
@@ -68,7 +68,7 @@ std::unique_ptr<RipCatalog> memory_catalog() {
 /// Counts the changes of a module and origin in the change log.
 std::int64_t change_count(RipCatalog& catalog, const std::string& module) {
     auto rows = catalog.library().connection().query(
-        "SELECT COUNT(*) FROM dc_change WHERE module = ? AND origin = 'ripper'", {module});
+        "SELECT COUNT(*) FROM dc_change WHERE module = ? AND origin = 'dub'", {module});
     EXPECT_TRUE(rows.ok());
     return rows.ok() ? std::get<std::int64_t>(rows.value().rows.at(0).at(0)) : -1;
 }
@@ -135,7 +135,7 @@ TEST(RipCatalog, AddsTheTracksAndRecordsTheRip) {
     EXPECT_EQ(back, expected);
 
     // The other programs see three new library tracks and one rip.
-    EXPECT_EQ(change_count(*catalog, "ripper"), 1);
+    EXPECT_EQ(change_count(*catalog, "dub"), 1);
     EXPECT_GE(change_count(*catalog, "library"), 3);
 }
 
@@ -248,4 +248,4 @@ TEST(RipCatalog, HasASchemaForEachBackEnd) {
 }
 
 }  // namespace
-}  // namespace dc::ripper
+}  // namespace dc::dub

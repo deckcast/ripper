@@ -17,7 +17,7 @@
 #include <string_view>
 #include <vector>
 
-namespace dc::ripper {
+namespace dc::dub {
 
 /// Looks up the disc. A disc that the database does not have gives found == false and is not a
 /// failure. It fails with io when the server does not answer or gives an error status, and with
@@ -45,4 +45,4 @@ struct CtdbSubmitOutcome {
 [[nodiscard]] Result<CtdbSubmitOutcome> submit_ctdb(net::HttpClient& http, const cd::CtdbSubmission& full,
                                                     std::string_view boundary = {});
 
-}  // namespace dc::ripper
+}  // namespace dc::dub

@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 The DeckCast authors
 
-#include "deckcast/ripper/rip_session.hpp"
+#include "deckcast/dub/rip_session.hpp"
 
 #include <deckcast/cd/crc.hpp>
 #include <deckcast/cd/mmc.hpp>
 #include <deckcast/cd/offset.hpp>
 #include <deckcast/cd/rip_log.hpp>
+#include <deckcast/dub/cover_art.hpp>
+#include <deckcast/dub/cue_sheet.hpp>
+#include <deckcast/dub/version.hpp>
+#include <deckcast/dub/wav_writer.hpp>
 #include <deckcast/media/encode_queue.hpp>
-#include <deckcast/ripper/cover_art.hpp>
-#include <deckcast/ripper/cue_sheet.hpp>
-#include <deckcast/ripper/version.hpp>
-#include <deckcast/ripper/wav_writer.hpp>
 
 #include <algorithm>
 #include <array>
@@ -24,7 +24,7 @@
 #include <system_error>
 #include <utility>
 
-namespace dc::ripper {
+namespace dc::dub {
 
 namespace {
 
@@ -922,4 +922,4 @@ Result<std::filesystem::path> image_path(const RipSettings& settings, const Albu
     return folder / (name.value().stem().string() + ".bin");
 }
 
-}  // namespace dc::ripper
+}  // namespace dc::dub

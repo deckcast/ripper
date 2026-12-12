@@ -11,14 +11,14 @@
 #include <deckcast/base/result.hpp>
 #include <deckcast/cd/accuraterip.hpp>
 #include <deckcast/cd/ripper.hpp>
+#include <deckcast/dub/accuraterip_db.hpp>
+#include <deckcast/dub/album.hpp>
+#include <deckcast/dub/ctdb.hpp>
+#include <deckcast/dub/disc.hpp>
+#include <deckcast/dub/gap_plan.hpp>
+#include <deckcast/dub/karaoke.hpp>
+#include <deckcast/dub/raw_reader.hpp>
 #include <deckcast/media/encoder.hpp>
-#include <deckcast/ripper/accuraterip_db.hpp>
-#include <deckcast/ripper/album.hpp>
-#include <deckcast/ripper/ctdb.hpp>
-#include <deckcast/ripper/disc.hpp>
-#include <deckcast/ripper/gap_plan.hpp>
-#include <deckcast/ripper/karaoke.hpp>
-#include <deckcast/ripper/raw_reader.hpp>
 
 #include <atomic>
 #include <cstdint>
@@ -28,7 +28,7 @@
 #include <string>
 #include <vector>
 
-namespace dc::ripper {
+namespace dc::dub {
 
 /// The default pattern of the output file names. See dc::media::expand_output_template().
 inline constexpr const char* kDefaultNamePattern = "{album_artist}/{album}/{track:2} {title}";
@@ -166,4 +166,4 @@ struct RipEvents {
 [[nodiscard]] Result<std::filesystem::path> image_path(const RipSettings& settings, const AlbumMetadata& album,
                                                        const DiscInfo& disc);
 
-}  // namespace dc::ripper
+}  // namespace dc::dub

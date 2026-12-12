@@ -8,12 +8,12 @@
 /// The functions that read a disc run on a worker thread.
 
 #include <deckcast/base/result.hpp>
+#include <deckcast/dub/accuraterip_db.hpp>
+#include <deckcast/dub/ctdb.hpp>
+#include <deckcast/dub/disc.hpp>
+#include <deckcast/dub/disc_image.hpp>
+#include <deckcast/dub/rip_session.hpp>
 #include <deckcast/net/metadata.hpp>
-#include <deckcast/ripper/accuraterip_db.hpp>
-#include <deckcast/ripper/ctdb.hpp>
-#include <deckcast/ripper/disc.hpp>
-#include <deckcast/ripper/disc_image.hpp>
-#include <deckcast/ripper/rip_session.hpp>
 
 #include <atomic>
 #include <functional>
@@ -22,7 +22,7 @@
 #include <string>
 #include <vector>
 
-namespace dc::ripper::app {
+namespace dc::dub::app {
 
 /// The facts of a disc and its data from the internet.
 struct LoadedDisc {
@@ -76,4 +76,4 @@ public:
 /// Makes the source of the demo disc. Each read of the demo rip waits delay_us microseconds.
 [[nodiscard]] std::unique_ptr<DiscSource> make_demo_source(int delay_us);
 
-}  // namespace dc::ripper::app
+}  // namespace dc::dub::app

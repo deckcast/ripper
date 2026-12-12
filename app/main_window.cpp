@@ -4,8 +4,8 @@
 #include "main_window.hpp"
 
 #include <deckcast/base/path.hpp>
-#include <deckcast/ripper/time_format.hpp>
-#include <deckcast/ripper/version.hpp>
+#include <deckcast/dub/time_format.hpp>
+#include <deckcast/dub/version.hpp>
 
 #include <algorithm>
 #include <array>
@@ -15,7 +15,7 @@
 #include <string_view>
 #include <utility>
 
-namespace dc::ripper::app {
+namespace dc::dub::app {
 
 namespace {
 
@@ -141,6 +141,11 @@ MainWindow::MainWindow(ui::Root& root, Poster post, std::unique_ptr<DiscSource> 
     build();
     drives_ = source_->drives();
     drive_list_->set_options(drives_.empty() ? std::vector<std::string>{"No CD drive"} : drives_);
+    std::vector<DeviceRow> devices;
+    for (const auto& drive : drives_) {
+        devices.push_back({drive, "CD drive", Page::copy_disc});
+    }
+    shell_->set_devices(devices);
     set_state(State::idle);
     if (drives_.empty()) {
         show_notice(ui::NoticeKind::warning, "No CD drive found",
@@ -169,22 +174,41 @@ MainWindow::~MainWindow() {
 /// Lays out the window from the top: header, notices, album fields, table, track fields, rip row, progress, status.
 void MainWindow::build() {
     namespace ui = dc::ui;
-    auto& page = root_.set_content(std::make_unique<ui::Stack>(ui::Axis::vertical, 12.0f));
-    page.set_padding(ui::Insets::all(20)).set_align(ui::Align::stretch);
+    ShellActions actions;
+    actions.database = [this] {
+        if (state_ != State::ripping && !connecting_) {
+            show_database_dialog();
+        }
+    };
+    actions.about = [this] { show_about(); };
+    actions.quit = [this] {
+        if (quit_) {
+            quit_();
+        }
+    };
+    actions.start_setting = [this](bool on) { settings_.show_start_page = on; };
+    actions.page_changed = [this](Page p) {
+        if (p != Page::start) {
+            settings_.last_page = std::string(info_of(p).key);
+        }
+    };
+    shell_ = std::make_unique<Shell>(root_, std::move(actions), settings_.show_start_page);
+    if (!settings_.show_start_page) {
+        const auto last = page_from_key(settings_.last_page);
+        shell_->show(last && *last != Page::start ? *last : Page::copy_disc);
+    }
+
+    auto& page = shell_->page(Page::copy_disc);
+    page.set_gap(12.0f);
 
     auto& header = page.emplace<ui::Stack>(ui::Axis::horizontal, 10.0f);
     header.set_align(ui::Align::center);
-    header.emplace<ui::Label>("DeckCast Ripper", ui::TextRole::display).set_flex(1);
+    header.emplace<ui::Label>("Copy a CD", ui::TextRole::heading).set_flex(1);
     drive_list_ = &header.emplace<ui::Dropdown>(std::vector<std::string>{"No CD drive"});
     drive_list_->set_fixed_size({260, 0});
     read_button_ = &header.emplace<ui::Button>("Read disc");
     read_button_->on_click([this] { read_disc(); });
-    database_button_ = &header.emplace<ui::Button>("Database...");
-    database_button_->on_click([this] { show_database_dialog(); });
     eject_button_ = &header.emplace<ui::Button>("Eject");
-    auto& about = header.emplace<ui::Button>("About");
-    about.set_tooltip("About DeckCast Ripper: version, source code and licences");
-    about.on_click([this] { show_about(); });
     eject_button_->on_click([this] {
         if (auto ok = source_->eject(selected_drive()); !ok.ok()) {
             show_notice(ui::NoticeKind::error, "The drive did not open", ok.error().message);
@@ -225,7 +249,7 @@ void MainWindow::build() {
     table_row.set_align(ui::Align::start);
     table_ = &table_row.emplace<ui::Table>(track_columns(), model_, ui::SelectionMode::single);
     table_->set_flex(1);
-    cover_view_ = &table_row.emplace<ui::ImageView>(180.0f);
+    cover_view_ = &table_row.emplace<ui::ImageView>(150.0f);
     cover_view_->set_fit(ui::ImageFit::cover);
     cover_view_->set_accessible_name("Album cover");
     table_->set_grid_lines(ui::GridLines::both);
@@ -273,12 +297,12 @@ void MainWindow::build() {
     rip_row.set_align(ui::Align::center);
     format_ = &rip_row.emplace<ui::SegmentedControl>(std::vector<std::string>{"FLAC", "WAV", "MP3", "Opus"},
                                                      static_cast<int>(settings_.format));
-    format_->set_fixed_size({280, 0});
+    format_->set_fixed_size({250, 0});
     format_->on_change([this](int i) { settings_.format = static_cast<OutputFormat>(i); });
     gaps_ = &rip_row.emplace<ui::Dropdown>(
         std::vector<std::string>{"Gaps: append to previous", "Gaps: leave out", "Gaps: append to next"},
         static_cast<std::size_t>(settings_.gap_mode));
-    gaps_->set_fixed_size({230, 0});
+    gaps_->set_fixed_size({210, 0});
     gaps_->on_change([this](std::size_t i) { settings_.gap_mode = static_cast<GapMode>(i); });
     rip_row.emplace<ui::Label>("Read offset", ui::TextRole::caption);
     offset_ = &rip_row.emplace<ui::TextField>(std::to_string(settings_.read_offset), "0");
@@ -407,7 +431,7 @@ void MainWindow::apply_loaded(Result<LoadedDisc> loaded) {
     }
     if (loaded_->disc.needs_image() && loaded_->notes.empty()) {
         show_notice(ui::NoticeKind::info, "This is a " + loaded_->disc.kind() + " disc",
-                    "Ripper keeps it as a disc image: a BIN file, a CUE sheet and a SUB file.");
+                    "Dub keeps it as a disc image: a BIN file, a CUE sheet and a SUB file.");
     }
     set_state(State::ready);
 }
@@ -542,7 +566,13 @@ void MainWindow::set_state(State state) {
         w->set_enabled(state == State::ready);
     }
     library_box_->set_enabled(state == State::ready && !database_name_.empty() && !connecting_);
-    database_button_->set_enabled(state != State::ripping && !connecting_);
+    if (state == State::ripping) {
+        shell_->set_job(job_name(), "Starting", 0.0f);
+    } else if (state == State::reading) {
+        shell_->set_job("Read the disc", "", 0.0f);
+    } else {
+        shell_->set_job("", "", 0.0f);
+    }
     update_rip_controls();
     relayout();
 }
@@ -640,6 +670,8 @@ void MainWindow::start_rip() {
                                                        : 0.0f;
             progress_->set_progress(overall);
             progress_text_->set_text("Ripping track " + std::to_string(track));
+            shell_->set_job(job_name(), "Track " + std::to_string(track) + " of " + std::to_string(rip_track_count_),
+                            overall);
             update_rows();
         });
     };
@@ -789,7 +821,7 @@ Result<std::unique_ptr<RipCatalog>> file_catalog(const std::filesystem::path& fi
 void MainWindow::show_about() {
     dc::AboutInfo info = about_;
     if (info.product.empty()) {
-        info.product = "DeckCast Ripper";
+        info.product = "DeckCast Dub";
         info.version = std::string(version());
     }
     ui::show_about(root_.context(), std::move(info));
@@ -799,7 +831,7 @@ void MainWindow::show_about() {
 void MainWindow::show_database_dialog() {
     auto dialog = std::make_unique<ui::Dialog>("Connect to a database?", 560.0F);
     auto& text = dialog->set_body(std::make_unique<ui::Label>(
-        "A database keeps your library and shares it with the other DeckCast programs. Without one, Ripper works "
+        "A database keeps your library and shares it with the other DeckCast programs. Without one, Dub works "
         "with the files only.",
         ui::TextRole::body));
     text.set_wrap(true);
@@ -1052,6 +1084,7 @@ void MainWindow::show_sample_progress() {
     update_rows();
     progress_->set_progress(0.42f);
     progress_text_->set_text("Ripping track 4");
+    shell_->set_job(job_name(), "Track 4 of 8", 0.42f);
     disc_facts_ = "AccurateRip: the disc is in the database   CTDB: in the database   C2: yes";
     update_status_right();
 }
@@ -1061,10 +1094,20 @@ const ui::TableModel& MainWindow::track_model() const noexcept {
     return *model_;
 }
 
+/// Gives "Copy · " and the album title, or "Copy · Audio CD" when the album has no title.
+std::string MainWindow::job_name() const {
+    return "Copy · " + (album_.title.empty() ? std::string("Audio CD") : album_.title);
+}
+
+/// Shows a page of the shell.
+void MainWindow::show_page(Page page) {
+    shell_->show(page);
+}
+
 /// Asks the root for a new layout.
 void MainWindow::relayout() {
     root_.context().invalidate_layout();
     root_.context().invalidate();
 }
 
-}  // namespace dc::ripper::app
+}  // namespace dc::dub::app

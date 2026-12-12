@@ -10,8 +10,8 @@
 #include <deckcast/base/result.hpp>
 #include <deckcast/cd/offset.hpp>
 #include <deckcast/cd/ripper.hpp>
+#include <deckcast/dub/accuraterip_db.hpp>
 #include <deckcast/net/http.hpp>
-#include <deckcast/ripper/accuraterip_db.hpp>
 
 #include <chrono>
 #include <filesystem>
@@ -19,7 +19,7 @@
 #include <string>
 #include <vector>
 
-namespace dc::ripper {
+namespace dc::dub {
 
 /// The age after which the cache of the drive offset list is downloaded again.
 inline constexpr std::chrono::hours kDriveOffsetsMaxAge{24 * 7};
@@ -61,4 +61,4 @@ struct KeyDiscResult {
 [[nodiscard]] Result<KeyDiscResult> add_key_disc(const std::filesystem::path& file, const std::string& drive,
                                                  const std::string& disc_id, const std::vector<cd::OffsetVote>& votes);
 
-}  // namespace dc::ripper
+}  // namespace dc::dub

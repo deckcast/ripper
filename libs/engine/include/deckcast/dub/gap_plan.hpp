@@ -15,7 +15,7 @@
 #include <string_view>
 #include <vector>
 
-namespace dc::ripper {
+namespace dc::dub {
 
 /// What a rip does with the pregap (index 0) of each track after track 1.
 enum class GapMode {
@@ -50,4 +50,4 @@ struct TrackFile {
 [[nodiscard]] std::vector<TrackFile> plan_track_files(const cd::Toc& toc, std::span<const std::int32_t> pregaps,
                                                       GapMode mode);
 
-}  // namespace dc::ripper
+}  // namespace dc::dub

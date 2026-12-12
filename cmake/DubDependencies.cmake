@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Finds the test and benchmark libraries of Ripper. Core finds all other libraries.
-# Core skips GoogleTest and Google Benchmark when its own tests are off, so Ripper finds them here.
+# Finds the test and benchmark libraries of Dub. Core finds all other libraries.
+# Core skips GoogleTest and Google Benchmark when its own tests are off, so Dub finds them here.
 # With vcpkg they come from vcpkg.json. With DC_FETCH_DEPS=ON, FetchContent downloads them.
 include(FetchContent)
 
-if(RIPPER_BUILD_TESTS AND NOT TARGET GTest::gtest_main)
+if(DUB_BUILD_TESTS AND NOT TARGET GTest::gtest_main)
   find_package(GTest 1.14 CONFIG QUIET)
   if(NOT GTest_FOUND)
     if(NOT DC_FETCH_DEPS)
@@ -22,7 +22,7 @@ if(RIPPER_BUILD_TESTS AND NOT TARGET GTest::gtest_main)
   endif()
 endif()
 
-if(RIPPER_BUILD_BENCHMARKS AND NOT TARGET benchmark::benchmark_main)
+if(DUB_BUILD_BENCHMARKS AND NOT TARGET benchmark::benchmark_main)
   find_package(benchmark 1.8 CONFIG QUIET)
   if(NOT benchmark_FOUND)
     if(NOT DC_FETCH_DEPS)

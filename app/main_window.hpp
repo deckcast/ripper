@@ -4,14 +4,14 @@
 #pragma once
 
 /// @file
-/// The main window of DeckCast Ripper: the drive, the album fields, the track table, the rip
-/// settings, the Rip button and the progress. The disc reads and the rip run on a worker thread;
-/// their results come back to the UI thread through the post function.
+/// The main window of DeckCast Dub: the frame (see shell.hpp) and, on the Copy › CD or DVD page,
+/// the drive, the album fields, the track table, the rip settings, the Rip button and the progress. The disc reads and
+/// the rip run on a worker thread; their results come back to the UI thread through the post function.
 
 #include <deckcast/base/about.hpp>
-#include <deckcast/ripper/album.hpp>
-#include <deckcast/ripper/rip_catalog.hpp>
-#include <deckcast/ripper/rip_session.hpp>
+#include <deckcast/dub/album.hpp>
+#include <deckcast/dub/rip_catalog.hpp>
+#include <deckcast/dub/rip_session.hpp>
 #include <deckcast/ui/ui.hpp>
 
 #include <atomic>
@@ -27,8 +27,9 @@
 
 #include "app_settings.hpp"
 #include "disc_source.hpp"
+#include "shell.hpp"
 
-namespace dc::ripper::app {
+namespace dc::dub::app {
 
 /// Runs a function on the UI thread later. Safe to call from all threads.
 using Poster = std::function<void(std::function<void()>)>;
@@ -77,6 +78,15 @@ public:
 
     /// Shows the About box: the version, the repository, the licence and the third-party components.
     void show_about();
+
+    /// Sets the function that File › Quit and Ctrl+Q call. Without it, Quit does nothing.
+    void set_quit(std::function<void()> quit) { quit_ = std::move(quit); }
+
+    /// Shows a page: the start page, or a sub-tab of Create, Copy or Burn.
+    void show_page(Page page);
+
+    /// Gives the frame of the window: the menus, the tabs and the rail.
+    [[nodiscard]] Shell& shell() noexcept { return *shell_; }
 
     /// Reads the disc in the selected drive again.
     void read_disc();
@@ -195,6 +205,8 @@ private:
     [[nodiscard]] std::string selected_drive() const;
     /// Asks for a layout and a repaint.
     void relayout();
+    /// Gives the name of the rip job on the Jobs rail.
+    [[nodiscard]] std::string job_name() const;
 
     ui::Root& root_;
     Poster post_;
@@ -227,11 +239,12 @@ private:
     std::optional<ImageReport> image_report_;  ///< The result of the last disc image rip.
     int rip_track_count_{0};
 
+    std::unique_ptr<Shell> shell_;  ///< The frame. The rip widgets are in its Copy › CD or DVD page.
+    std::function<void()> quit_;    ///< The action of File › Quit.
     std::shared_ptr<TrackModel> model_;
     ui::Dropdown* drive_list_{nullptr};
     ui::Button* read_button_{nullptr};
     ui::Button* eject_button_{nullptr};
-    ui::Button* database_button_{nullptr};
     dc::AboutInfo about_;
     std::vector<ui::Notice*> notices_;
     ui::TextField* artist_{nullptr};
@@ -257,4 +270,4 @@ private:
     ui::StatusBar* status_{nullptr};
 };
 
-}  // namespace dc::ripper::app
+}  // namespace dc::dub::app

@@ -8,13 +8,13 @@
 /// sectors that read wrong or fail. The image and CD+G tests and benchmarks use it.
 
 #include <deckcast/cd/cdg.hpp>
-#include <deckcast/ripper/raw_reader.hpp>
+#include <deckcast/dub/raw_reader.hpp>
 
 #include <cstring>
 #include <map>
 #include <vector>
 
-namespace dc::ripper::test {
+namespace dc::dub::test {
 
 /// Gives byte i of the emulated sector lba: a pattern that differs for each sector.
 inline std::uint8_t sector_byte(std::int32_t lba, std::size_t i) {
@@ -137,4 +137,4 @@ private:
     int reads_{0};
 };
 
-}  // namespace dc::ripper::test
+}  // namespace dc::dub::test

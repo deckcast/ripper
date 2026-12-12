@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 The DeckCast authors
 
-#include "deckcast/ripper/user_dirs.hpp"
+#include "deckcast/dub/user_dirs.hpp"
 
 #include <deckcast/base/path.hpp>
 
@@ -11,9 +11,10 @@
 #include <cstring>
 #include <fstream>
 #include <random>
+#include <string_view>
 #include <system_error>
 
-namespace dc::ripper {
+namespace dc::dub {
 
 namespace {
 
@@ -53,19 +54,40 @@ std::filesystem::path home_dir() {
 #endif
 }
 
-/// Uses the folder of each system for program settings.
-std::filesystem::path config_dir() {
+/// Gives the settings folder of a program: the folder with the title name on Windows and macOS, and
+/// the folder with the lower-case name on other systems.
+std::filesystem::path settings_dir(std::string_view title_name, std::string_view lower_name) {
 #if defined(_WIN32)
-    return env_path("APPDATA") / "DeckCast Ripper";
+    (void)lower_name;
+    return env_path("APPDATA") / std::string(title_name);
 #elif defined(__APPLE__)
-    return home_dir() / "Library" / "Application Support" / "DeckCast Ripper";
+    (void)lower_name;
+    return home_dir() / "Library" / "Application Support" / std::string(title_name);
 #else
+    (void)title_name;
     auto base = env_path("XDG_CONFIG_HOME");
     if (base.empty()) {
         base = home_dir() / ".config";
     }
-    return base / "deckcast-ripper";
+    return base / std::string(lower_name);
 #endif
+}
+
+/// Uses the folder of each system for program settings. Dub had the name Ripper before. When the Dub
+/// folder is not there and the Ripper folder is there, it moves the Ripper folder to the Dub name, so
+/// the settings stay. When the move fails, it gives the Ripper folder.
+std::filesystem::path config_dir() {
+    auto dir = settings_dir("DeckCast Dub", "deckcast-dub");
+    std::error_code ec;
+    if (std::filesystem::exists(dir, ec)) {
+        return dir;
+    }
+    auto legacy = settings_dir("DeckCast Ripper", "deckcast-ripper");
+    if (!std::filesystem::is_directory(legacy, ec)) {
+        return dir;
+    }
+    std::filesystem::rename(legacy, dir, ec);
+    return ec ? legacy : dir;
 }
 
 /// Puts the list into the settings folder.
@@ -98,4 +120,4 @@ std::string ctdb_user_id(const std::filesystem::path& file) {
     return id;
 }
 
-}  // namespace dc::ripper
+}  // namespace dc::dub

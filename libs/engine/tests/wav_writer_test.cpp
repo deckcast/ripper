@@ -7,10 +7,10 @@
 
 #include <vector>
 
-#include "deckcast/ripper/wav_writer.hpp"
+#include "deckcast/dub/wav_writer.hpp"
 #include "test_dir.hpp"
 
-namespace dc::ripper {
+namespace dc::dub {
 namespace {
 
 /// Checks the header and the audio of a written file, and that core reads it back.
@@ -79,4 +79,4 @@ TEST(WavWriter, EmptyFile) {
 }
 
 }  // namespace
-}  // namespace dc::ripper
+}  // namespace dc::dub

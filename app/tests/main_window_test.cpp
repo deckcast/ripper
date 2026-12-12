@@ -11,7 +11,7 @@
 
 #include "main_window.hpp"
 
-namespace dc::ripper::app {
+namespace dc::dub::app {
 namespace {
 
 /// A queue of posted functions that the test runs on its own thread, as the event loop does.
@@ -48,7 +48,7 @@ private:
 
 /// Checks the whole flow with the demo disc: the read, the album from CD-TEXT, and a rip to WAV files.
 TEST(MainWindow, ReadsAndRipsTheDemoDisc) {
-    const auto dir = std::filesystem::temp_directory_path() / "ripper_test_main_window";
+    const auto dir = std::filesystem::temp_directory_path() / "dub_test_main_window";
     std::error_code ec;
     std::filesystem::remove_all(dir, ec);
     ui::Root root(ui::Theme::make(ui::Product::ripper, ui::Mode::light));
@@ -121,7 +121,7 @@ TEST(MainWindow, ShowsTrackProgressInTheStatus) {
 
 /// Checks the disc image rip of the window: the box makes the rip button rip an image.
 TEST(MainWindow, RipsADiscImage) {
-    const auto dir = std::filesystem::temp_directory_path() / "ripper_test_main_window_image";
+    const auto dir = std::filesystem::temp_directory_path() / "dub_test_main_window_image";
     std::error_code ec;
     std::filesystem::remove_all(dir, ec);
     ui::Root root(ui::Theme::make(ui::Product::ripper, ui::Mode::light));
@@ -152,7 +152,7 @@ TEST(MainWindow, RipsADiscImage) {
 
 /// Checks that a rip adds the tracks to the library, and that a second read of the disc tells about the rip.
 TEST(MainWindow, AddsTheRipToTheLibrary) {
-    const auto dir = std::filesystem::temp_directory_path() / "ripper_test_main_window_library";
+    const auto dir = std::filesystem::temp_directory_path() / "dub_test_main_window_library";
     std::error_code ec;
     std::filesystem::remove_all(dir, ec);
     ui::Root root(ui::Theme::make(ui::Product::ripper, ui::Mode::light));
@@ -191,7 +191,7 @@ TEST(MainWindow, AddsTheRipToTheLibrary) {
 
 /// Checks that the window does not touch a library when it has none or the user turns it off.
 TEST(MainWindow, SkipsTheLibraryWhenOff) {
-    const auto dir = std::filesystem::temp_directory_path() / "ripper_test_main_window_no_library";
+    const auto dir = std::filesystem::temp_directory_path() / "dub_test_main_window_no_library";
     std::error_code ec;
     std::filesystem::remove_all(dir, ec);
     ui::Root root(ui::Theme::make(ui::Product::ripper, ui::Mode::light));
@@ -218,7 +218,7 @@ TEST(MainWindow, SkipsTheLibraryWhenOff) {
 
 /// Checks that the window starts with no database, rips to files only, and says so in the status bar.
 TEST(MainWindow, WorksWithoutADatabase) {
-    const auto dir = std::filesystem::temp_directory_path() / "ripper_test_main_window_files_only";
+    const auto dir = std::filesystem::temp_directory_path() / "dub_test_main_window_files_only";
     std::error_code ec;
     std::filesystem::remove_all(dir, ec);
     ui::Root root(ui::Theme::make(ui::Product::ripper, ui::Mode::light));
@@ -244,7 +244,7 @@ TEST(MainWindow, WorksWithoutADatabase) {
 
 /// Checks a connect to a database file, a failed connect that keeps the old database, and a disconnect.
 TEST(MainWindow, ConnectsAndDisconnects) {
-    const auto dir = std::filesystem::temp_directory_path() / "ripper_test_main_window_connect";
+    const auto dir = std::filesystem::temp_directory_path() / "dub_test_main_window_connect";
     std::error_code ec;
     std::filesystem::remove_all(dir, ec);
     std::filesystem::create_directories(dir, ec);
@@ -287,4 +287,4 @@ TEST(MainWindow, ConnectsAndDisconnects) {
 }
 
 }  // namespace
-}  // namespace dc::ripper::app
+}  // namespace dc::dub::app

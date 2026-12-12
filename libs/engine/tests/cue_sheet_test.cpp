@@ -5,9 +5,9 @@
 
 #include <deckcast/formats/cue.hpp>
 
-#include "deckcast/ripper/cue_sheet.hpp"
+#include "deckcast/dub/cue_sheet.hpp"
 
-namespace dc::ripper {
+namespace dc::dub {
 namespace {
 
 /// Makes the album and the files of a three-track disc with pregaps of 0, 150 and 300 sectors.
@@ -42,7 +42,7 @@ std::vector<CueTrackFile> make_files(GapMode mode, AlbumMetadata& album) {
 TEST(CueSheet, AppendToNextParses) {
     AlbumMetadata album;
     const auto files = make_files(GapMode::append_to_next, album);
-    const auto text = make_cue_sheet(album, files, GapMode::append_to_next, "0123456789012", "DeckCast Ripper");
+    const auto text = make_cue_sheet(album, files, GapMode::append_to_next, "0123456789012", "DeckCast Dub");
     auto sheet = formats::parse_cue(text);
     ASSERT_TRUE(sheet.ok()) << sheet.error().message;
     const auto& s = sheet.value();
@@ -95,4 +95,4 @@ TEST(CueSheet, AppendToPreviousPutsIndex0InThePreviousFile) {
 }
 
 }  // namespace
-}  // namespace dc::ripper
+}  // namespace dc::dub

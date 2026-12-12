@@ -1,19 +1,19 @@
 # CTDB, read offsets, CD+G and disc images
 
-This document tells how Ripper checks, repairs and sends a rip with the CUETools database (CTDB), how it finds the read offset of a drive, how it keeps the graphics of a CD+G disc, and how it rips a disc image of a CD-i disc or a data disc.
+This document tells how Dub checks, repairs and sends a rip with the CUETools database (CTDB), how it finds the read offset of a drive, how it keeps the graphics of a CD+G disc, and how it rips a disc image of a CD-i disc or a data disc.
 
 ## CTDB
 
-The CUETools database (CTDB) keeps checksums of rips that other users sent. Ripper uses it as a second check, together with AccurateRip.
+The CUETools database (CTDB) keeps checksums of rips that other users sent. Dub uses it as a second check, together with AccurateRip.
 
-1. When the disc is read, Ripper sends the TOC of the disc to the CTDB lookup service (`https://db.cue.tools/lookup2.php`). The TOC is the start sector (LBA) of each track, with `-` before a data track, then the lead-out, with `:` between the values. For example `0:15213:32164:46442`.
+1. When the disc is read, Dub sends the TOC of the disc to the CTDB lookup service (`https://db.cue.tools/lookup2.php`). The TOC is the start sector (LBA) of each track, with `-` before a data track, then the lead-out, with `:` between the values. For example `0:15213:32164:46442`.
 2. The service gives an entry for each pressing of the disc. Each entry has a checksum for each audio track and a confidence (the number of rips that gave the entry).
 3. During the rip, `dc::cd::CtdbAccumulator` in core calculates the CTDB checksum of each track. It keeps only the checksums and 11760 samples at the edges of each track. Thus it needs little memory.
-4. After the rip, Ripper compares the checksums with the entries. A track is accurate when an entry has its checksum.
+4. After the rip, Dub compares the checksums with the entries. A track is accurate when an entry has its checksum.
 
 The checksum of a track is the CRC-32 (the zlib form) of the audio bytes of the track. The first 5880 samples (10 sectors) of the disc are not in the checksum of the first track. The last 5880 + r samples of the disc are not in the checksum of the last track. Here r is the audio length in samples modulo 5880.
 
-A different pressing can have its audio at a different offset. Thus Ripper also calculates the checksum of each track with the audio shifted by -5880 to 5880 samples. A sliding CRC makes each shift cost a few operations. Ripper uses shift 0 when an entry matches at shift 0. Otherwise it uses the shift with the most confidence. The log gives the shift.
+A different pressing can have its audio at a different offset. Thus Dub also calculates the checksum of each track with the audio shifted by -5880 to 5880 samples. A sliding CRC makes each shift cost a few operations. Dub uses shift 0 when an entry matches at shift 0. Otherwise it uses the shift with the most confidence. The log gives the shift.
 
 Notes:
 
@@ -21,30 +21,30 @@ Notes:
 
 ### CTDB repair
 
-An entry of CTDB can have repair data: Reed-Solomon syndromes of the audio, in columns of 11760 words. Core does the calculation (see `docs/modules/cd.md` in core). Ripper does these steps when `RipSettings::ctdb_parity` is set (the default in the command-line program):
+An entry of CTDB can have repair data: Reed-Solomon syndromes of the audio, in columns of 11760 words. Core does the calculation (see `docs/modules/cd.md` in core). Dub does these steps when `RipSettings::ctdb_parity` is set (the default in the command-line program):
 
 1. During the rip, the accumulator also calculates the syndromes of the rip. The encodes wait until all tracks are ripped, because a repair changes the WAV files.
-2. After the rip, `check()` compares the syndromes of the first column with each entry, at each shift. Ripper uses an entry that matches with no errors. Otherwise it uses the entry with the most confidence that matches with errors.
-3. For that entry, Ripper gets the first 4 rows of the repair data with `fetch_ctdb_parity()` (an HTTP Range request). When 4 rows cannot repair the rip, it gets 8 rows, then 16 rows.
-4. When the repair gives the checksum of the entry, Ripper changes the wrong words in the WAV files. Audio that is in no file (a pregap in leave-out mode) is kept in memory during the rip, so that the checks see it too.
-5. Ripper calculates the file CRCs, the AccurateRip checksums and the CTDB checksums again from the repaired audio. Then the encodes start.
+2. After the rip, `check()` compares the syndromes of the first column with each entry, at each shift. Dub uses an entry that matches with no errors. Otherwise it uses the entry with the most confidence that matches with errors.
+3. For that entry, Dub gets the first 4 rows of the repair data with `fetch_ctdb_parity()` (an HTTP Range request). When 4 rows cannot repair the rip, it gets 8 rows, then 16 rows.
+4. When the repair gives the checksum of the entry, Dub changes the wrong words in the WAV files. Audio that is in no file (a pregap in leave-out mode) is kept in memory during the rip, so that the checks see it too.
+5. Dub calculates the file CRCs, the AccurateRip checksums and the CTDB checksums again from the repaired audio. Then the encodes start.
 
 The log gives the repaired sectors, or why there was no repair. A rip with too many errors in one column cannot be repaired: 16 rows repair up to 8 wrong words in each column.
 
 ### CTDB submission
 
-With `RipSettings::ctdb_submit` (the option `--ctdb-submit`), Ripper makes a submission of a good rip. The user must agree to it. The submission has the checksums, the repair data, the drive name, the catalogue number, the artist and the title. It has no audio and no personal data: the user identifier is a random text in the settings folder (`ctdb-user-id`).
+With `RipSettings::ctdb_submit` (the option `--ctdb-submit`), Dub makes a submission of a good rip. The user must agree to it. The submission has the checksums, the repair data, the drive name, the catalogue number, the artist and the title. It has no audio and no personal data: the user identifier is a random text in the settings folder (`ctdb-user-id`).
 
-Ripper makes a submission only when the rip has all tracks, all tracks are secure, and there was no repair. A rip that matches an entry with no errors confirms that entry. A rip that matches no entry is a new entry only when AccurateRip has the disc and all tracks are accurate in it.
+Dub makes a submission only when the rip has all tracks, all tracks are secure, and there was no repair. A rip that matches an entry with no errors confirms that entry. A rip that matches no entry is a new entry only when AccurateRip has the disc and all tracks are accurate in it.
 
 `submit_ctdb()` sends the form first without the repair data. When CTDB asks for the repair data ("parity needed"), it sends the form again with the rows that CTDB asks for. The tests use a fake HTTP client. They send no data to CTDB.
 
 ## Read offsets
 
-A rip is accurate only with the correct read offset correction of the drive. Ripper has two methods. `deckcast/ripper/drive_offset.hpp` has both.
+A rip is accurate only with the correct read offset correction of the drive. Dub has two methods. `deckcast/dub/drive_offset.hpp` has both.
 
 1. The AccurateRip drive offset list. `load_drive_offsets()` gets the list and keeps it in the settings folder (`DriveOffsets.bin`) for 7 days. When the server does not answer, an old file is used. `drive_offset_of()` finds the drive by its INQUIRY vendor and product. The command-line program uses this offset when `--offset` is not given.
-2. Key discs. `detect_offset_with_disc()` reads frame 450 of each track with no offset correction and compares it with the AccurateRip entries at each shift from -3000 to 3000 samples. Use two or more discs that AccurateRip has. `add_key_disc()` keeps the votes of each disc in the settings folder (`offset-votes.txt`), so that discs of different runs count together. The offset is certain when it matches 3 or more tracks on 2 or more discs, and no other offset matches as many tracks. The command `deckcast-ripper-cli offset` does these steps.
+2. Key discs. `detect_offset_with_disc()` reads frame 450 of each track with no offset correction and compares it with the AccurateRip entries at each shift from -3000 to 3000 samples. Use two or more discs that AccurateRip has. `add_key_disc()` keeps the votes of each disc in the settings folder (`offset-votes.txt`), so that discs of different runs count together. The offset is certain when it matches 3 or more tracks on 2 or more discs, and no other offset matches as many tracks. The command `deckcast-dub-cli offset` does these steps.
 
 ## CD+G
 
@@ -58,7 +58,7 @@ The `.cdg` file covers the same sectors as the audio file in each gap mode. Thus
 
 ## Disc images
 
-Ripper rips a disc image when the disc has no audio track, when the disc is a CD-i disc, or when you ask for an image (**Disc image** in the window, `--image` in the command-line program). The TOC of the disc tells if it is a CD-i disc (point A0h of the full TOC).
+Dub rips a disc image when the disc has no audio track, when the disc is a CD-i disc, or when you ask for an image (**Disc image** in the window, `--image` in the command-line program). The TOC of the disc tells if it is a CD-i disc (point A0h of the full TOC).
 
 An image has these files:
 
@@ -84,6 +84,6 @@ These parts were tested with emulated discs only, because no real CD+G or CD-i d
 
 The implementation follows public descriptions. No code was copied.
 
-- CTDB: the lookup and the checksum were found in the public source code of CUETools (https://github.com/gchudov/cuetools.net, GPL 2.0 or later) and of Rip Rip Hooray! and cdtoc by Blobfolio (WTFPL), read for the method only, and checked with the live lookup service. The repair and the submission use the methods of core (see `docs/modules/cd.md` in core). The rule for a new entry (an accurate AccurateRip result) is the choice of Ripper.
+- CTDB: the lookup and the checksum were found in the public source code of CUETools (https://github.com/gchudov/cuetools.net, GPL 2.0 or later) and of Rip Rip Hooray! and cdtoc by Blobfolio (WTFPL), read for the method only, and checked with the live lookup service. The repair and the submission use the methods of core (see `docs/modules/cd.md` in core). The rule for a new entry (an accurate AccurateRip result) is the choice of Dub.
 - Read offsets: the methods of core (see `docs/modules/cd.md` in core).
 - CD+G and the disc type: see the Sources of `docs/modules/cd.md` in core.

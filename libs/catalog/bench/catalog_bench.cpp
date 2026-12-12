@@ -15,12 +15,12 @@
 #include <system_error>
 #include <vector>
 
-#include "deckcast/ripper/rip_catalog.hpp"
+#include "deckcast/dub/rip_catalog.hpp"
 #include "emulated_disc.hpp"
 
 namespace {
 
-namespace ripper = dc::ripper;
+namespace dub = dc::dub;
 
 /// A temporary folder that is removed at the end.
 class BenchDir {
@@ -46,38 +46,38 @@ private:
 };
 
 /// Rips an emulated disc of 20 short tracks into FLAC files once, and gives the record of the rip.
-ripper::RipRecord rip_twenty_tracks(const std::filesystem::path& dir, ripper::DiscInfo& info) {
+dub::RipRecord rip_twenty_tracks(const std::filesystem::path& dir, dub::DiscInfo& info) {
     std::vector<std::int32_t> starts;
     for (std::int32_t i = 0; i < 20; ++i) {
         starts.push_back(i * 75);
     }
     dc::cd::test::EmulatedDisc disc(starts, 20 * 75);
-    info = ripper::identify_disc(disc.toc, {}, std::nullopt).value();
+    info = dub::identify_disc(disc.toc, {}, std::nullopt).value();
     info.musicbrainz_id = "bench-disc";
-    auto album = ripper::empty_album(1, 20);
+    auto album = dub::empty_album(1, 20);
     album.artist = "Bench";
     album.title = "Twenty";
-    ripper::RipSettings settings;
+    dub::RipSettings settings;
     settings.output_dir = dir;
     settings.date = "2026-12-09 00:00:00 UTC";
     settings.rip.max_reads = 2;
     dc::cd::test::EmulatedReader reader(disc, true);
-    auto report = ripper::rip_album(reader, info, album, settings, std::nullopt);
-    return report.ok() ? ripper::make_rip_record(info, album, settings, report.value(), 1) : ripper::RipRecord{};
+    auto report = dub::rip_album(reader, info, album, settings, std::nullopt);
+    return report.ok() ? dub::make_rip_record(info, album, settings, report.value(), 1) : dub::RipRecord{};
 }
 
 /// Opens a catalog on SQLite in memory.
-std::unique_ptr<ripper::RipCatalog> memory_catalog() {
+std::unique_ptr<dub::RipCatalog> memory_catalog() {
     auto connection = dc::db::Connection::open(dc::db::Config{});
-    auto catalog = ripper::RipCatalog::open(std::move(connection).value());
+    auto catalog = dub::RipCatalog::open(std::move(connection).value());
     return catalog.ok() ? std::move(catalog).value() : nullptr;
 }
 
 /// Adds a rip of 20 FLAC files again: 20 library look-ups (the files do not change, so the tags are not read
 /// again), 21 rip rows and the change log, in one transaction.
 void BM_AddRip20Tracks(benchmark::State& state) {
-    BenchDir dir("ripper_bench_catalog_add");
-    ripper::DiscInfo info;
+    BenchDir dir("dub_bench_catalog_add");
+    dub::DiscInfo info;
     const auto record = rip_twenty_tracks(dir.path(), info);
     auto catalog = memory_catalog();
     if (!catalog || record.tracks.size() != 20) {
@@ -99,7 +99,7 @@ void BM_RipsOfDiscIn500Rips(benchmark::State& state) {
         state.SkipWithError("The setup failed");
         return;
     }
-    ripper::RipRecord record;
+    dub::RipRecord record;
     record.tracks.resize(20);
     for (int i = 0; i < 20; ++i) {
         record.tracks[static_cast<std::size_t>(i)].number = i + 1;
@@ -112,7 +112,7 @@ void BM_RipsOfDiscIn500Rips(benchmark::State& state) {
             return;
         }
     }
-    ripper::DiscInfo wanted;
+    dub::DiscInfo wanted;
     wanted.musicbrainz_id = "disc-250";
     for (auto _ : state) {
         auto rips = catalog->rips_of_disc(wanted);

@@ -5,9 +5,9 @@
 
 #include <vector>
 
-#include "deckcast/ripper/gap_plan.hpp"
+#include "deckcast/dub/gap_plan.hpp"
 
-namespace dc::ripper {
+namespace dc::dub {
 namespace {
 
 /// Makes a TOC with audio tracks at the starts and a lead-out.
@@ -102,4 +102,4 @@ TEST(GapPlan, ModeNames) {
 }
 
 }  // namespace
-}  // namespace dc::ripper
+}  // namespace dc::dub

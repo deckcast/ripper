@@ -1,0 +1,387 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 The DeckCast authors
+
+#include "shell.hpp"
+
+#include <algorithm>
+#include <memory>
+#include <utility>
+
+namespace dc::dub::app {
+
+namespace {
+
+/// The facts of the pages, in the order of the sub-tabs.
+constexpr std::array<PageInfo, kPageCount> kPages{{
+    {Page::start, Tab::start, "start", "Start", ""},
+    {Page::create_audio_cd, Tab::create, "create-audio-cd", "Audio CD",
+     "Master an audio CD: a disc timeline with track and index markers, pauses, fades, ISRC, CD-Text, and "
+     "export to a disc, to WAV and CUE, or to a DDP fileset. Milestone 6 of the roadmap adds this page."},
+    {Page::create_dvd_menus, Tab::create, "create-dvd-menus", "DVD-Video menus",
+     "Design DVD menus that Dub draws itself: pages, buttons, highlights, themes, titles and chapters, with a "
+     "preview that operates like a DVD player. Milestone 7 of the roadmap adds this page."},
+    {Page::create_dvd_program, Tab::create, "create-dvd-program", "DVD programming",
+     "Program the DVD navigation: registers, pre- and post-commands and button commands, as blocks or as "
+     "text. Milestone 7 of the roadmap adds this page."},
+    {Page::create_data, Tab::create, "create-data", "Data disc",
+     "Build a data CD, DVD or BD: ISO 9660, Joliet and UDF, bootable discs, multisession and dual layer. "
+     "Milestone 3 of the roadmap adds this page."},
+    {Page::create_floppy, Tab::create, "create-floppy", "Floppy",
+     "Make a floppy image: FAT12 and FAT16, the floppy format table, boot sectors, and files in and out. "
+     "Milestone 5 of the roadmap adds this page."},
+    {Page::create_image, Tab::create, "create-image", "Image file",
+     "Open a disc image, see its sessions, tracks and files, extract files, and convert it to other formats. "
+     "Milestone 4 of the roadmap adds this page."},
+    {Page::create_folder, Tab::create, "create-folder", "Folder",
+     "Open a folder: Dub finds VIDEO_TS, AUDIO_TS, BDMV, audio, video or data files, and offers a project, a "
+     "burn as it is, or an image. Milestone 3 of the roadmap adds this page."},
+    {Page::copy_disc, Tab::copy, "copy-disc", "CD or DVD", ""},
+    {Page::copy_floppy, Tab::copy, "copy-floppy", "Floppy",
+     "Copy a floppy to an image, to a flux file (SCP or KryoFlux stream) or to another disk, through a floppy "
+     "drive, a Greaseweazle or a KryoFlux. Milestone 5 of the roadmap adds this page."},
+    {Page::burn_disc, Tab::burn, "burn-disc", "Disc or floppy",
+     "Write an image or a Dub project to a CD, DVD, BD or floppy, and verify it. Milestones 2 to 4 of the "
+     "roadmap add this page."},
+    {Page::burn_usb, Tab::burn, "burn-usb", "USB drive",
+     "Write an image to one or more USB drives as it is, or make a bootable drive from an ISO, and verify each "
+     "drive. Milestone 3 of the roadmap adds this page."},
+    {Page::explore_files, Tab::explore, "explore-files", "Files",
+     "Look inside a disc, a drive or an image, read only: live files, deleted files, and files that only an earlier "
+     "session has. Recover them to another drive. Milestone 4 of the roadmap adds this page."},
+    {Page::explore_sessions, Tab::explore, "explore-sessions", "Sessions",
+     "See a map of the sessions and tracks of a disc, the sessions that a later session hides or writes over, and "
+     "the unreadable sectors. Milestone 4 of the roadmap adds this page."},
+    {Page::explore_lost, Tab::explore, "explore-lost", "Lost files",
+     "Search free space and damaged areas for files by their headers, and recover them to another drive. Milestone 4 "
+     "of the roadmap adds this page."},
+}};
+
+/// The tabs of the header, in their order.
+constexpr std::array<Tab, kTabCount> kTabs{Tab::create, Tab::copy, Tab::burn, Tab::explore};
+
+/// Gives the index of a tab in kTabs. Tab::start gives 0; the callers do not use it.
+std::size_t tab_index(Tab tab) noexcept {
+    const auto it = std::find(kTabs.begin(), kTabs.end(), tab);
+    return it == kTabs.end() ? 0 : static_cast<std::size_t>(it - kTabs.begin());
+}
+
+/// The outer column of the window. It gives the keys that no widget used to the shell, for the
+/// shortcuts of the File menu.
+class Frame final : public ui::Stack {
+public:
+    /// Makes the column. The shell must live longer than the frame.
+    explicit Frame(Shell& shell) : ui::Stack(ui::Axis::vertical, 0.0f), shell_(shell) {}
+
+protected:
+    /// Gives the key to the shell.
+    bool on_key(ui::Context& /*ctx*/, const ui::KeyEvent& event) override { return shell_.handle_key(event); }
+
+private:
+    Shell& shell_;
+};
+
+/// Gives a menu item that calls an action, disabled when the action is empty.
+ui::MenuItem command(std::string text, const std::function<void()>& action, std::string shortcut = {}) {
+    ui::MenuItem item(std::move(text), action, std::move(shortcut));
+    item.enabled = static_cast<bool>(action);
+    return item;
+}
+
+}  // namespace
+
+/// Gives the table of the pages.
+const std::array<PageInfo, kPageCount>& page_infos() noexcept {
+    return kPages;
+}
+
+/// Gives the entry of the page. The table has the pages in the order of the enumeration.
+const PageInfo& info_of(Page page) noexcept {
+    return kPages[static_cast<std::size_t>(page)];
+}
+
+/// Compares the key with the key of each page.
+std::optional<Page> page_from_key(std::string_view key) noexcept {
+    for (const auto& p : kPages) {
+        if (p.key == key) {
+            return p.page;
+        }
+    }
+    return std::nullopt;
+}
+
+/// Gives the English name of the tab.
+std::string_view tab_name(Tab tab) noexcept {
+    switch (tab) {
+        case Tab::start: return "Start";
+        case Tab::create: return "Create";
+        case Tab::copy: return "Copy";
+        case Tab::burn: return "Burn";
+        case Tab::explore: return "Explore";
+    }
+    return "Start";
+}
+
+/// Gives the first page in the table with the tab.
+Page first_page(Tab tab) noexcept {
+    for (const auto& p : kPages) {
+        if (p.tab == tab) {
+            return p.page;
+        }
+    }
+    return Page::start;
+}
+
+/// Makes the frame: the menu bar, the header, the sub-tab rows, the rail and the pages.
+Shell::Shell(ui::Root& root, ShellActions actions, bool show_start) : root_(root), actions_(std::move(actions)) {
+    auto& frame = root_.set_content(std::make_unique<Frame>(*this));
+    frame.set_align(ui::Align::stretch);
+    build_menu(frame);
+    build_header(frame);
+
+    // One row of sub-tabs for each tab. Only the row of the tab on the screen is visible.
+    for (const Tab tab : kTabs) {
+        auto& bar = frame.emplace<ui::Stack>(ui::Axis::horizontal, 6.0f);
+        bar.set_padding(ui::Insets{20, 4, 20, 8}).set_align(ui::Align::center);
+        for (const auto& p : kPages) {
+            if (p.tab != tab) {
+                continue;
+            }
+            auto& button = bar.emplace<ui::ToggleButton>(std::string(p.name));
+            const Page page = p.page;
+            button.on_change([this, page](bool) { go(page); });
+            sub_tabs_[static_cast<std::size_t>(page)] = &button;
+        }
+        bar.set_visible(false);
+        sub_bars_[tab_index(tab)] = &bar;
+    }
+
+    auto& body = frame.emplace<ui::Stack>(ui::Axis::horizontal, 16.0f);
+    body.set_padding(ui::Insets{20, 4, 20, 16}).set_align(ui::Align::stretch);
+    body.set_flex(1);
+
+    // The rail: the devices and the jobs.
+    auto& rail = body.emplace<ui::Stack>(ui::Axis::vertical, 12.0f);
+    rail.set_fixed_size({210, 0});
+    rail.set_align(ui::Align::stretch);
+    auto& devices = rail.emplace<ui::Panel>("Devices");
+    devices_ = &devices.set_body(std::make_unique<ui::Stack>(ui::Axis::vertical, 6.0f));
+    devices_->set_padding(ui::Insets::all(8)).set_align(ui::Align::stretch);
+    auto& jobs = rail.emplace<ui::Panel>("Jobs");
+    auto& job = jobs.set_body(std::make_unique<ui::Stack>(ui::Axis::vertical, 6.0f));
+    job.set_padding(ui::Insets::all(8)).set_align(ui::Align::stretch);
+    job_name_ = &job.emplace<ui::Label>("No jobs", ui::TextRole::caption);
+    job_state_ = &job.emplace<ui::Label>("", ui::TextRole::small);
+    job_bar_ = &job.emplace<ui::ProgressBar>(0.0f);
+    job_state_->set_visible(false);
+    job_bar_->set_visible(false);
+    rail.emplace<ui::Spacer>();
+
+    // The pages. Only the page on the screen is visible.
+    for (const auto& p : kPages) {
+        auto& column = body.emplace<ui::Stack>(ui::Axis::vertical, 12.0f);
+        column.set_align(ui::Align::stretch);
+        column.set_flex(1);
+        column.set_visible(false);
+        pages_[static_cast<std::size_t>(p.page)] = &column;
+    }
+    build_start(show_start);
+    for (const auto& p : kPages) {
+        if (!p.plan.empty()) {
+            build_plan(p.page);
+        }
+    }
+    show(Page::start);
+    set_devices({});
+}
+
+/// Makes the File, Edit, View, Tools and Help menus.
+void Shell::build_menu(ui::Stack& frame) {
+    std::vector<ui::MenuTitle> menus;
+    menus.emplace_back("File", std::vector<ui::MenuItem>{
+                                   command("Open...", actions_.open, "Ctrl+O"),
+                                   command("Open folder...", actions_.open_folder, "Ctrl+Shift+O"),
+                                   ui::MenuItem::separator(),
+                                   command("Save", actions_.save, "Ctrl+S"),
+                                   command("Save as...", actions_.save_as, "Ctrl+Shift+S"),
+                                   ui::MenuItem::separator(),
+                                   command("Import CUE sheet...", actions_.import_cue),
+                                   ui::MenuItem::separator(),
+                                   command("Quit", actions_.quit, "Ctrl+Q"),
+                               });
+    std::vector<ui::MenuItem> view;
+    view.push_back(command("Start page", [this] { go(Page::start); }));
+    for (const Tab tab : kTabs) {
+        view.push_back(command(std::string(tab_name(tab)), [this, tab] { go(first_page(tab)); }));
+    }
+    menus.emplace_back("View", std::move(view));
+    menus.emplace_back("Tools", std::vector<ui::MenuItem>{command("Database...", actions_.database)});
+    menus.emplace_back("Help", std::vector<ui::MenuItem>{command("About DeckCast Dub", actions_.about)});
+    menu_bar_ = &frame.emplace<ui::MenuBar>(std::move(menus));
+}
+
+/// Makes the header row.
+void Shell::build_header(ui::Stack& frame) {
+    auto& header = frame.emplace<ui::Stack>(ui::Axis::horizontal, 8.0f);
+    header.set_padding(ui::Insets{20, 12, 20, 4}).set_align(ui::Align::center);
+    header.emplace<ui::WordMark>("DeckCast Dub", 26.0f);
+    header.emplace<ui::Spacer>(0.0f).set_fixed_size({16, 0});
+    start_link_ = &header.emplace<ui::Button>("Start");
+    start_link_->set_tooltip("The start page");
+    start_link_->on_click([this] { go(Page::start); });
+    for (const Tab tab : kTabs) {
+        auto& button = header.emplace<ui::ToggleButton>(std::string(tab_name(tab)));
+        button.on_change([this, tab](bool) { go(first_page(tab)); });
+        tabs_[tab_index(tab)] = &button;
+    }
+    header.emplace<ui::Spacer>();
+    auto& database = header.emplace<ui::Button>("Database...");
+    database.on_click([this] {
+        if (actions_.database) {
+            actions_.database();
+        }
+    });
+    database.set_enabled(static_cast<bool>(actions_.database));
+}
+
+/// Makes the start page: the three tasks, the devices with a suggestion, and the setting.
+void Shell::build_start(bool show_start) {
+    auto& page = this->page(Page::start);
+    page.emplace<ui::Label>("What do you want to do?", ui::TextRole::display);
+
+    struct Task {
+        Tab tab;
+        const char* text;
+    };
+    const std::array<Task, kTabCount> tasks{{
+        {Tab::create, "Master a CD, author a DVD, build a data disc or a floppy, or start from a folder."},
+        {Tab::copy, "Copy a CD, DVD or floppy to files, to another disc, or both. Verify the copy."},
+        {Tab::burn, "Write an image or a Dub project to a CD, DVD, BD or floppy, or to USB drives."},
+        {Tab::explore, "Look inside a disc, drive or image. Find deleted files, hidden sessions and lost data."},
+    }};
+    auto& row = page.emplace<ui::Grid>(2, 16.0f);
+    for (const auto& task : tasks) {
+        auto& card = row.emplace<ui::Panel>(std::string(tab_name(task.tab)));
+        card.set_flex(1);
+        auto& body = card.set_body(std::make_unique<ui::Stack>(ui::Axis::vertical, 10.0f));
+        body.set_padding(ui::Insets::all(12)).set_align(ui::Align::stretch);
+        auto& text = body.emplace<ui::Label>(task.text, ui::TextRole::caption);
+        text.set_wrap(true);
+        auto& subs = body.emplace<ui::Grid>(3, 6.0f);
+        for (const auto& p : kPages) {
+            if (p.tab == task.tab) {
+                auto& sub = subs.emplace<ui::Button>(std::string(p.name));
+                const Page target = p.page;
+                sub.on_click([this, target] { go(target); });
+            }
+        }
+        body.emplace<ui::Spacer>();
+        auto& open = body.emplace<ui::Button>("Open " + std::string(tab_name(task.tab)), ui::ButtonKind::primary);
+        const Tab tab = task.tab;
+        open.on_click([this, tab] { go(first_page(tab)); });
+    }
+
+    auto& setting = page.emplace<ui::Stack>(ui::Axis::horizontal, 12.0f);
+    setting.set_align(ui::Align::center);
+    auto& box = setting.emplace<ui::CheckBox>("Show this page when Dub starts", show_start);
+    box.on_change([this](bool on) {
+        if (actions_.start_setting) {
+            actions_.start_setting(on);
+        }
+    });
+    setting.emplace<ui::Label>("When it is off, Dub opens the last page that you used.", ui::TextRole::caption);
+    page.emplace<ui::Spacer>();
+}
+
+/// Makes a page with its name and the text of its plan.
+void Shell::build_plan(Page page) {
+    const auto& info = info_of(page);
+    auto& column = this->page(page);
+    column.emplace<ui::Label>(std::string(tab_name(info.tab)) + " › " + std::string(info.name), ui::TextRole::heading);
+    auto& plan = column.emplace<ui::Label>(std::string(info.plan), ui::TextRole::body);
+    plan.set_wrap(true);
+    column.emplace<ui::Label>("This page is not ready. See docs/roadmap.md for the plan.", ui::TextRole::caption);
+    column.emplace<ui::Spacer>();
+}
+
+/// Makes the page visible and the other pages hidden, and lights the tab and the sub-tab.
+void Shell::show(Page page) {
+    current_ = page;
+    const auto& info = info_of(page);
+    for (std::size_t i = 0; i < kPageCount; ++i) {
+        pages_[i]->set_visible(i == static_cast<std::size_t>(page));
+        if (sub_tabs_[i] != nullptr) {
+            sub_tabs_[i]->set_on(i == static_cast<std::size_t>(page));
+        }
+    }
+    for (const Tab tab : kTabs) {
+        tabs_[tab_index(tab)]->set_on(tab == info.tab);
+        sub_bars_[tab_index(tab)]->set_visible(tab == info.tab);
+    }
+    relayout();
+}
+
+/// Shows the page and tells the owner.
+void Shell::go(Page page) {
+    show(page);
+    if (actions_.page_changed) {
+        actions_.page_changed(page);
+    }
+}
+
+/// Makes one button for each device. With no devices, the rail says so.
+void Shell::set_devices(const std::vector<DeviceRow>& devices) {
+    devices_->clear_children();
+    if (devices.empty()) {
+        devices_->emplace<ui::Label>("No drives found", ui::TextRole::caption);
+    }
+    for (const auto& d : devices) {
+        auto& button = devices_->emplace<ui::Button>(d.name);
+        button.set_tooltip(d.detail);
+        const Page target = d.page;
+        button.on_click([this, target] { go(target); });
+        if (!d.detail.empty()) {
+            devices_->emplace<ui::Label>(d.detail, ui::TextRole::small);
+        }
+    }
+    relayout();
+}
+
+/// Shows the name, the state and the bar, or "No jobs".
+void Shell::set_job(const std::string& name, const std::string& state, float fraction) {
+    const bool busy = !name.empty();
+    job_name_->set_text(busy ? name : std::string("No jobs"));
+    job_state_->set_text(state);
+    job_state_->set_visible(busy && !state.empty());
+    job_bar_->set_progress(std::clamp(fraction, 0.0f, 1.0f));
+    job_bar_->set_visible(busy);
+    relayout();
+}
+
+/// Calls the action of a File menu shortcut. The keys are the same on all systems: the backend maps
+/// Command on macOS to Control.
+bool Shell::handle_key(const ui::KeyEvent& event) {
+    if (event.type != ui::KeyType::down || (event.modifiers & ui::mod_control) == 0) {
+        return false;
+    }
+    const bool shift = (event.modifiers & ui::mod_shift) != 0;
+    const std::function<void()>* action = nullptr;
+    switch (event.character) {
+        case 'o': action = shift ? &actions_.open_folder : &actions_.open; break;
+        case 's': action = shift ? &actions_.save_as : &actions_.save; break;
+        case 'q': action = shift ? nullptr : &actions_.quit; break;
+        default: break;
+    }
+    if (action == nullptr || !*action) {
+        return false;
+    }
+    (*action)();
+    return true;
+}
+
+/// Asks the root for a new layout and a repaint.
+void Shell::relayout() {
+    root_.context().invalidate_layout();
+    root_.context().invalidate();
+}
+
+}  // namespace dc::dub::app
