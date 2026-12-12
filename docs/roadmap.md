@@ -1,6 +1,6 @@
 # Roadmap
 
-DeckCast Dub rips, burns, images and masters floppies, CDs and DVDs. Before, its name was DeckCast Ripper, and it was only an audio CD ripper. This document gives the milestones from the ripper to the full program.
+DeckCast Dub rips, burns, images and masters floppies, CDs and DVDs, and makes HDCD, DSD, SACD and DVD-Audio masters. Before, its name was DeckCast Ripper, and it was only an audio CD ripper. This document gives the milestones from the ripper to the full program.
 
 ## Reference designs
 
@@ -14,7 +14,7 @@ Each `deckcast/dub-re-*` repository is a clean-room study of an older program. E
 | `dub-re-wimg` | **Reference design for floppy imaging and mastering:** floppy formats, FAT12, FAT16 and FAT32, IMA, IMG, VFD, IMZ, VHD, floppy drives and Greaseweazle, whole drives, batch jobs | Floppies (milestone 5) |
 | `dub-re-cda` | **Reference design for CD mastering:** a disc timeline with track and index markers, pauses, fades, envelopes, ISRC, catalogue number, CD-Text, disc-at-once writing | CD mastering (milestone 6) |
 | `dub-re-dvda` | **Reference design for DVD mastering:** menus, buttons, themes, titles, chapters, a preview that operates like a DVD player, `VIDEO_TS` authoring, an ISO 9660 and UDF image | DVD mastering (milestone 7) |
-| `dub-re-psa` | SACD album projects and the SACD rule checker | Later, see [Not planned now](#not-planned-now) |
+| `dub-re-psa` | SACD album projects, the SACD rule checker, the CD layer from DSD and the SA-CD audio DVD | High-resolution mastering (milestone 8) |
 | `dub-re-kbpro` | CD+G karaoke authoring | DeckCast Vox. Dub writes CD+G discs only (milestone 2) |
 
 ## Interface plan
@@ -23,7 +23,7 @@ The design canvas (draft 2) gives this layout. Each milestone puts its work in t
 
 - **Start page.** Four choices: Create, Copy, Burn and Explore. Below them, the discs that Dub finds in the drives, each with a suggested task, and the recent projects. The setting "Show this page when Dub starts" is in Settings › General. When it is off, Dub opens the last tab.
 - **File menu.** Open, Open folder, Open recent, Save, Save as, Import CUE sheet, Export, Close and Quit.
-- **Create.** Audio CD (milestone 6), DVD-Video menus and DVD programming (milestone 7), Data disc (milestone 3), Floppy (milestone 5), Image file (milestone 4) and Folder (see [Create from a folder](#create-from-a-folder)).
+- **Create.** Audio CD (milestone 6), DVD-Video menus and DVD programming (milestone 7), Data disc (milestone 3), Floppy (milestone 5), Image file (milestone 4), SACD and DSD masters and DVD-Audio (milestone 8), and Folder (see [Create from a folder](#create-from-a-folder)).
 - **Copy.** A CD, DVD or floppy to files, to an image, to another disc, or to more than one of these in one job. Optional verification: AccurateRip and CTDB, test and copy, and a compare of each written disc with the original. Floppies through a drive, a Greaseweazle or a KryoFlux.
 - **Burn.** An image or a Dub project to a CD, DVD, BD or floppy drive, or to one or more USB drives.
 - **Explore.** Open a disc, a drive or an image, and read or change it. **Files** shows the live files, the deleted files and the files that only an earlier session has. Add, replace, rename and delete files and folders. **Sessions** shows a map of the sessions and tracks, the sessions that a later session hides or writes over, and the unreadable sectors. Add a session to an appendable disc, close a session, finalize the disc, and blank a rewritable disc (quick or full). **Lost files** searches free space for files by their headers. Milestone 4 adds this tab, with the forensics and the builders of core. See [Changes in Explore](#changes-in-explore).
@@ -52,7 +52,7 @@ Dub examines the folder and offers the tasks that agree with its contents.
 | `VIDEO_TS` with IFO and VOB files | DVD-Video | Burn as it is, ISO. A DVD-Video project comes later (milestone 7, step 10) |
 | `AUDIO_TS` with AOB files | DVD-Audio | Burn as it is, ISO |
 | `BDMV` and `CERTIFICATE` | Blu-ray | Burn as it is to a BD, ISO |
-| Audio files only (FLAC, WAV, MP3 and others) | Audio | Audio CD project. If the audio is longer than 80 minutes, a set of two or more CDs, or a DVD-Audio project (milestone 7, step 11) |
+| Audio files only (FLAC, WAV, MP3 and others) | Audio | Audio CD project. If the audio is longer than 80 minutes, a set of two or more CDs, or a DVD-Audio project (milestone 8) |
 | A CUE sheet with its audio or BIN files | CD image | Open the image, burn as it is |
 | Video files (MP4, MKV, MPG and others) | Video | DVD-Video project, data disc |
 | Other files | Data | Data disc project, ISO, USB image |
@@ -162,11 +162,27 @@ Core has the DDP 2.00 fileset, the PQ sheet and the export of a mastered album (
 | 8 | DVD programming: GPRM and SPRM registers, pre- and post-commands, button commands, and the navigation of the DVD-Video virtual machine. Command blocks by default, and a text view of the commands. The preview runs the commands |
 | 9 | Dub draws the menus itself: backgrounds, button highlights (sub-pictures) and motion menus. Dub does not need another program to make the menus |
 | 10 | Open an existing `VIDEO_TS` folder as a DVD-Video project: read the menus, titles, chapters and commands back into the project. Until this step is done, Dub burns these folders as they are |
-| 11 | DVD-Audio authoring: `AUDIO_TS` with the AOB and ATS files from a folder or a list of audio files, with an optional DVD-Video part for players without DVD-Audio |
+| 11 | DVD-Audio authoring moves to milestone 8 |
+
+## Milestone 8: high-resolution mastering (HDCD, DSD and SACD, DVD-Audio)
+
+Core plan: `docs/specs/dsd.md` and `docs/specs/hi-res-mastering.md` in DeckCast core. Core has the DSF and DSDIFF files, DSD to PCM and DoP (core PR 108).
+
+| Step | Contents |
+| --- | --- |
+| 1 | DSD files in Dub: Create and Copy accept DSF and DSDIFF. An audio CD from DSD files goes through DSD to PCM, with exact track cuts. Preview on a DAC through DoP |
+| 2 | HDCD on rips: Copy finds HDCD, keeps the rip bit-exact, shows "HDCD" in the log and the tags, and can make a decoded 24-bit FLAC in addition. Explore and the library show HDCD |
+| 3 | SACD images: Copy an SACD ISO to DSF, DSDIFF (DST frames without a change) or FLAC. Explore shows the areas, the tracks and the text |
+| 4 | HDCD mastering: in CD mastering (milestone 6), an HDCD output in place of the 16-bit dither. The check decodes the result and gives the difference from the master |
+| 5 | DSD mastering: a DSD project with tracks and index markers on SACD frames (1/75 s), cuts without a change of the DSD bits, fades and effects in DXD regions, and PCM masters through PCM to DSD. The SACD rule checker of `dub-re-psa` |
+| 6 | SACD outputs: the DSDIFF Edited Master for an authoring facility, DST for multi-channel areas, the CD layer as a DDP fileset, the SA-CD audio DVD, and an SACD image without encryption for archives |
+| 7 | DVD-Audio: `AUDIO_TS` with AMG, ATS, AOB and SAMG files, LPCM or MLP, text and still pictures, and an optional DVD-Video part (milestone 7) for players without DVD-Audio |
+
+A pressed SACD needs a cutting master and a disc mark from licensed tools. Dub gives the DSDIFF Edited Master and the DDP fileset of the CD layer to the facility that makes them. Dub does not make CPPM or SACD encryption.
 
 ## Not planned now
 
-- SACD authoring (`dub-re-psa`): the DSD tools are licensed and not available. The rule checker and the CD layer can come later.
+- A pressed-SACD cutting master and the SACD disc mark: they need licensed tools (milestone 8 gives the masters for a facility).
 - CD+G authoring (`dub-re-kbpro`): this belongs to DeckCast Vox. Dub writes CD+G discs only.
 - Vendor commands to change the DVD book type and disc changers from `dub-re-imgburn`.
 - Self-extracting floppy images from `dub-re-wimg`: they are Windows programs.
