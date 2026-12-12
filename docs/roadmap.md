@@ -26,8 +26,22 @@ The design canvas (draft 2) gives this layout. Each milestone puts its work in t
 - **Create.** Audio CD (milestone 6), DVD-Video menus and DVD programming (milestone 7), Data disc (milestone 3), Floppy (milestone 5), Image file (milestone 4) and Folder (see [Create from a folder](#create-from-a-folder)).
 - **Copy.** A CD, DVD or floppy to files, to an image, to another disc, or to more than one of these in one job. Optional verification: AccurateRip and CTDB, test and copy, and a compare of each written disc with the original. Floppies through a drive, a Greaseweazle or a KryoFlux.
 - **Burn.** An image or a Dub project to a CD, DVD, BD or floppy drive, or to one or more USB drives.
-- **Explore.** Look inside a disc, a drive or an image, read only. **Files** shows the live files, the deleted files and the files that only an earlier session has. **Sessions** shows a map of the sessions and tracks, the sessions that a later session hides or writes over, and the unreadable sectors. **Lost files** searches free space for files by their headers. Recovered files go to another drive. Milestone 4 adds this tab, with the forensics of core.
+- **Explore.** Open a disc, a drive or an image, and read or change it. **Files** shows the live files, the deleted files and the files that only an earlier session has. Add, replace, rename and delete files and folders. **Sessions** shows a map of the sessions and tracks, the sessions that a later session hides or writes over, and the unreadable sectors. Add a session to an appendable disc, close a session, finalize the disc, and blank a rewritable disc (quick or full). **Lost files** searches free space for files by their headers. Milestone 4 adds this tab, with the forensics and the builders of core. See [Changes in Explore](#changes-in-explore).
 - **Devices and Jobs rail.** All drives and adapters, and the jobs in the queue, on each tab.
+
+### Dates and volume headers
+
+These rules are for all of Dub: Create, Copy, Burn and Explore, and each disc, image and drive that Dub writes.
+
+- **Dates.** Dub keeps the dates of files and folders in each format that has dates (ISO 9660, Joliet, Rock Ridge, UDF, FAT, exFAT, NTFS, HFS+, the tags of audio files and others). A copy, a move, a conversion and a new session keep the dates of the source. Only a change by the user gives a new modification date.
+- **Volume headers.** The user can change each header field of the format: for ISO 9660, the label, the system, the volume set, the publisher, the data preparer, the application, the copyright, abstract and bibliographic files, and the creation, modification, expiration and effective dates. UDF, FAT and the other formats have the same control for their fields. The defaults: the application and the data preparer are "DeckCast Dub" with its version, and the creation and modification dates are the current date and time. A change to an existing volume keeps its header, except the modification date.
+
+### Changes in Explore
+
+- **Discs.** On an appendable CD, DVD or BD, a change writes a new session. The new session refers to the files of the earlier session that did not change, so only the new data uses space. Close the session or finalize the disc when the user asks. On a rewritable disc (CD-RW, DVD±RW, DVD-RAM, BD-RE), Dub can also blank the disc (quick or full) or write the volume again.
+- **Images and drives.** On an image file or a USB drive, Dub changes the volume in place when the file system lets it, or writes the image again from the existing data and the changes.
+- **Open files.** When the user opens a file that Dub knows, Dub changes that file: it extends the volume when there is space, or writes it again from the existing data.
+- **Lost files.** A scan for lost files does not write to the drive that it examines, because a write can destroy the data that it looks for. Recovered files go to another drive.
 
 ### Create from a folder
 
@@ -87,7 +101,7 @@ Core does not build file systems and does not write data discs at this time.
 | 2 | Core: ISO 9660 and Joliet builder: name levels, file dates, volume labels and identifiers, files larger than 4 GiB in more than one extent | `dub-re-imgburn` (Build) |
 | 3 | Core: UDF builder: revisions 1.02, 1.50, 2.00, 2.01, 2.50 and 2.60 (with the metadata partition) | `dub-re-imgburn` |
 | 4 | Bootable discs: El Torito with BIOS and UEFI entries, the hybrid partition table for USB sticks | `dub-re-imgburn` |
-| 5 | Build mode in the window: add files and folders, see the space on the disc, write to a disc or to an ISO file | `dub-re-imgburn` |
+| 5 | Build mode in the window: add files and folders, see the space on the disc, write to a disc or to an ISO file. See [Dates and volume headers](#dates-and-volume-headers) | `dub-re-imgburn` |
 | 6 | Multisession discs: add a session and keep the files of the earlier sessions | `dub-re-imgburn` |
 | 7 | Dual-layer DVDs: layer break, layer 0 size. Media capacity table for CD, DVD and BD | `dub-re-imgburn` |
 | 8 | Drive tools: capabilities, tray lock, read speed, close the disc, region code | `dub-re-imgburn` |
@@ -102,10 +116,11 @@ Core does not build file systems and does not write data discs at this time.
 | 2 | Read mode: read a disc to ISO, BIN/CUE or CloneCD with the sub-channel. Software and hardware retries. Unreadable sectors in the log | `dub-re-imgburn` (Read), `dub-re-buster` |
 | 3 | Write an image file to a disc, with all its sessions and tracks | `dub-re-imgburn` (Write) |
 | 4 | Image browser and the Explore tab: show the files of ISO 9660, Joliet, Rock Ridge, UDF, HFS and the disk file systems of core, for an image, a disc or a drive, and extract files | `dub-re-buster` |
+| 4a | Changes in Explore: add, replace, rename and delete files, write a new session, close a session, finalize a disc, blank a rewritable disc, and change an image in place or write it again. See [Changes in Explore](#changes-in-explore) and [Dates and volume headers](#dates-and-volume-headers) | `dub-re-imgburn` (Build, multisession), `dub-re-buster` |
 | 5 | Convert images between formats. Checksum files (MD5, SHA-1, SHA-256) | `dub-re-buster` |
 | 6 | Compressed and virtual disk images: CSO, ZSO, GZ, ZIP, VHD, VHDX, VMDK, VDI, QCOW2, DMG | `dub-re-buster` |
 | 7 | Discovery: write test data and examine the surface of the disc. Speed graph | `dub-re-imgburn` (Discovery) |
-| 8 | Forensics, in core so that other programs can use it: deleted files in FAT, exFAT, NTFS, HFS, HFS+, ext and APFS, sessions and tracks that a later session hides or writes over, lost files found by their headers in free space, and forensic images (E01, Ex01, L01). Read only: Dub never writes to the source. The Explore tab shows the results (Files, Sessions, Lost files). See `external/core/docs/specs/disc-storage.md` | `dub-re-buster` |
+| 8 | Forensics, in core so that other programs can use it: deleted files in FAT, exFAT, NTFS, HFS, HFS+, ext and APFS, sessions and tracks that a later session hides or writes over, lost files found by their headers in free space, and forensic images (E01, Ex01, L01). The scans do not write to the drive that they examine. The Explore tab shows the results (Files, Sessions, Lost files). See `external/core/docs/specs/disc-storage.md` | `dub-re-buster` |
 
 ## Milestone 5: floppies (reference design: `dub-re-wimg`)
 

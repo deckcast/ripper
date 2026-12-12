@@ -46,11 +46,12 @@ constexpr std::array<PageInfo, kPageCount> kPages{{
      "Write an image to one or more USB drives as it is, or make a bootable drive from an ISO, and verify each "
      "drive. Milestone 3 of the roadmap adds this page."},
     {Page::explore_files, Tab::explore, "explore-files", "Files",
-     "Look inside a disc, a drive or an image, read only: live files, deleted files, and files that only an earlier "
-     "session has. Recover them to another drive. Milestone 4 of the roadmap adds this page."},
+     "Open a disc, a drive or an image, and read or change it: live files, deleted files, and files that only an "
+     "earlier session has. Add, replace, rename and delete files, and keep their dates. Milestone 4 of the roadmap "
+     "adds this page."},
     {Page::explore_sessions, Tab::explore, "explore-sessions", "Sessions",
-     "See a map of the sessions and tracks of a disc, the sessions that a later session hides or writes over, and "
-     "the unreadable sectors. Milestone 4 of the roadmap adds this page."},
+     "See a map of the sessions and tracks of a disc and the unreadable sectors. Add a session, close a session, "
+     "finalize the disc, or blank a rewritable disc. Milestone 4 of the roadmap adds this page."},
     {Page::explore_lost, Tab::explore, "explore-lost", "Lost files",
      "Search free space and damaged areas for files by their headers, and recover them to another drive. Milestone 4 "
      "of the roadmap adds this page."},
@@ -256,7 +257,7 @@ void Shell::build_start(bool show_start) {
         {Tab::create, "Master a CD, author a DVD, build a data disc or a floppy, or start from a folder."},
         {Tab::copy, "Copy a CD, DVD or floppy to files, to another disc, or both. Verify the copy."},
         {Tab::burn, "Write an image or a Dub project to a CD, DVD, BD or floppy, or to USB drives."},
-        {Tab::explore, "Look inside a disc, drive or image. Find deleted files, hidden sessions and lost data."},
+        {Tab::explore, "Open a disc, drive or image and change it. Find deleted files, hidden sessions and lost data."},
     }};
     auto& row = page.emplace<ui::Grid>(2, 16.0f);
     for (const auto& task : tasks) {
