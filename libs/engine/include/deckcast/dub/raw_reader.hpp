@@ -15,7 +15,7 @@
 #include <cstdint>
 #include <span>
 
-namespace dc::ripper {
+namespace dc::dub {
 
 /// The bytes of the sub-channel of one sector, when a raw read asks for them.
 inline constexpr std::size_t kSubchannelBytes = 96;
@@ -59,4 +59,4 @@ private:
     cd::Drive& drive_;
 };
 
-}  // namespace dc::ripper
+}  // namespace dc::dub

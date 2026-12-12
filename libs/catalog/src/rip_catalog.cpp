@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 The DeckCast authors
 
-#include <deckcast/ripper/rip_catalog.hpp>
+#include <deckcast/dub/rip_catalog.hpp>
 
 #include <deckcast/base/path.hpp>
 #include <deckcast/db/profile.hpp>
-#include <deckcast/ripper/gap_plan.hpp>
+#include <deckcast/dub/gap_plan.hpp>
 
 #include <algorithm>
 #include <chrono>
 #include <system_error>
 #include <utility>
 
-namespace dc::ripper {
+namespace dc::dub {
 
 namespace {
 
@@ -127,7 +127,7 @@ Result<std::unique_ptr<RipCatalog>> RipCatalog::open_shared() {
     return catalog;
 }
 
-/// Opens the library on the connection (which migrates the library tables), then migrates the Ripper
+/// Opens the library on the connection (which migrates the library tables), then migrates the Dub
 /// tables and opens the change log.
 Result<std::unique_ptr<RipCatalog>> RipCatalog::open(std::unique_ptr<db::Connection> connection) {
     if (!connection) {
@@ -356,4 +356,4 @@ Result<std::int64_t> RipCatalog::rip_count() {
     return row.value() ? count.value()->column_int(0) : 0;
 }
 
-}  // namespace dc::ripper
+}  // namespace dc::dub

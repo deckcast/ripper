@@ -6,12 +6,12 @@
 /// @file
 /// The settings of the window program that stay between runs.
 
-#include <deckcast/ripper/gap_plan.hpp>
+#include <deckcast/dub/gap_plan.hpp>
 
 #include <filesystem>
 #include <string>
 
-namespace dc::ripper::app {
+namespace dc::dub::app {
 
 /// The output formats of the format control, in its order.
 enum class OutputFormat { flac, wav, mp3, opus };
@@ -28,8 +28,8 @@ struct AppSettings {
 };
 
 /// Gives the settings file: "settings.json" in the folder of the program settings of the user
-/// (%APPDATA%\DeckCast Ripper, ~/Library/Application Support/DeckCast Ripper, or
-/// $XDG_CONFIG_HOME/deckcast-ripper).
+/// (%APPDATA%\DeckCast Dub, ~/Library/Application Support/DeckCast Dub, or
+/// $XDG_CONFIG_HOME/deckcast-dub).
 [[nodiscard]] std::filesystem::path settings_file();
 
 /// Gives the default output folder: the Music folder of the user.
@@ -41,4 +41,4 @@ struct AppSettings {
 /// Writes the settings file. A failure is ignored: the settings are not important enough to stop the program.
 void save_settings(const AppSettings& settings, const std::filesystem::path& file);
 
-}  // namespace dc::ripper::app
+}  // namespace dc::dub::app

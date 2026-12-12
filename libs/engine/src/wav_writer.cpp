@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 The DeckCast authors
 
-#include "deckcast/ripper/wav_writer.hpp"
+#include "deckcast/dub/wav_writer.hpp"
 
 #include <cstring>
 #include <limits>
 #include <system_error>
 #include <utility>
 
-namespace dc::ripper {
+namespace dc::dub {
 
 namespace {
 
@@ -159,4 +159,4 @@ void WavWriter::abandon() noexcept {
     }
 }
 
-}  // namespace dc::ripper
+}  // namespace dc::dub

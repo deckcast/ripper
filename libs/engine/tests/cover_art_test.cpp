@@ -3,10 +3,10 @@
 
 #include <gtest/gtest.h>
 
-#include "deckcast/ripper/cover_art.hpp"
+#include "deckcast/dub/cover_art.hpp"
 #include "test_dir.hpp"
 
-namespace dc::ripper {
+namespace dc::dub {
 namespace {
 
 /// An HTTP client that gives one prepared response.
@@ -82,4 +82,4 @@ TEST(CoverArt, WritesTheCoverFile) {
 }
 
 }  // namespace
-}  // namespace dc::ripper
+}  // namespace dc::dub

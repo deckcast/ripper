@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 The DeckCast authors
 
-#include "deckcast/ripper/cue_sheet.hpp"
+#include "deckcast/dub/cue_sheet.hpp"
 
 #include <deckcast/formats/cue.hpp>
 
 #include <algorithm>
 #include <cstdio>
 
-namespace dc::ripper {
+namespace dc::dub {
 
 namespace {
 
@@ -120,4 +120,4 @@ std::string make_cue_sheet(const AlbumMetadata& album, const std::vector<CueTrac
     return out;
 }
 
-}  // namespace dc::ripper
+}  // namespace dc::dub

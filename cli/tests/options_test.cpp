@@ -5,7 +5,7 @@
 
 #include "options.hpp"
 
-namespace dc::ripper::cli {
+namespace dc::dub::cli {
 namespace {
 
 /// Checks the commands and the default command.
@@ -124,4 +124,4 @@ TEST(CliOptions, BadValues) {
 }
 
 }  // namespace
-}  // namespace dc::ripper::cli
+}  // namespace dc::dub::cli

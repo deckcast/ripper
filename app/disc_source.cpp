@@ -4,11 +4,11 @@
 #include "disc_source.hpp"
 
 #include <deckcast/cd/drive.hpp>
+#include <deckcast/dub/cover_art.hpp>
+#include <deckcast/dub/demo_disc.hpp>
+#include <deckcast/dub/version.hpp>
 #include <deckcast/net/http.hpp>
 #include <deckcast/net/musicbrainz.hpp>
-#include <deckcast/ripper/cover_art.hpp>
-#include <deckcast/ripper/demo_disc.hpp>
-#include <deckcast/ripper/version.hpp>
 #include <deckcast/ui/image.hpp>
 
 #include <array>
@@ -18,7 +18,7 @@
 #include <iterator>
 #include <system_error>
 
-namespace dc::ripper::app {
+namespace dc::dub::app {
 
 namespace {
 
@@ -111,7 +111,7 @@ public:
             return opened.error();
         }
         DriveRawReader raw(opened.value());
-        return ripper::rip_image(raw, disc.disc, album, settings, progress, cancel);
+        return dub::rip_image(raw, disc.disc, album, settings, progress, cancel);
     }
 
     /// Downloads the cover of the release.
@@ -165,7 +165,7 @@ public:
                                   const ImageSettings& settings, const std::function<void(double)>& progress,
                                   const std::atomic<bool>* cancel) override {
         DemoSectorReader reader(delay_us_);
-        return ripper::rip_image(reader, disc.disc, album, settings, progress, cancel);
+        return dub::rip_image(reader, disc.disc, album, settings, progress, cancel);
     }
 
     /// Gives the cover of the demo album: a PNG with the colours of the suite, made the first time.
@@ -211,7 +211,7 @@ Result<CoverArt> demo_cover() {
                 line ? rings[ring] : ui::Color::hex(0x0E0F13);
         }
     }
-    const auto file = std::filesystem::temp_directory_path() / "deckcast-ripper-demo-cover.png";
+    const auto file = std::filesystem::temp_directory_path() / "deckcast-dub-demo-cover.png";
     if (auto ok = ui::write_png(image, file); !ok.ok()) {
         return ok.error();
     }
@@ -234,4 +234,4 @@ std::unique_ptr<DiscSource> make_demo_source(int delay_us) {
     return std::make_unique<DemoSource>(delay_us);
 }
 
-}  // namespace dc::ripper::app
+}  // namespace dc::dub::app

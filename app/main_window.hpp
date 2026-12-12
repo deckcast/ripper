@@ -4,14 +4,14 @@
 #pragma once
 
 /// @file
-/// The main window of DeckCast Ripper: the drive, the album fields, the track table, the rip
+/// The main window of DeckCast Dub: the drive, the album fields, the track table, the rip
 /// settings, the Rip button and the progress. The disc reads and the rip run on a worker thread;
 /// their results come back to the UI thread through the post function.
 
 #include <deckcast/base/about.hpp>
-#include <deckcast/ripper/album.hpp>
-#include <deckcast/ripper/rip_catalog.hpp>
-#include <deckcast/ripper/rip_session.hpp>
+#include <deckcast/dub/album.hpp>
+#include <deckcast/dub/rip_catalog.hpp>
+#include <deckcast/dub/rip_session.hpp>
 #include <deckcast/ui/ui.hpp>
 
 #include <atomic>
@@ -28,7 +28,7 @@
 #include "app_settings.hpp"
 #include "disc_source.hpp"
 
-namespace dc::ripper::app {
+namespace dc::dub::app {
 
 /// Runs a function on the UI thread later. Safe to call from all threads.
 using Poster = std::function<void(std::function<void()>)>;
@@ -257,4 +257,4 @@ private:
     ui::StatusBar* status_{nullptr};
 };
 
-}  // namespace dc::ripper::app
+}  // namespace dc::dub::app

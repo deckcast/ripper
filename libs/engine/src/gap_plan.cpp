@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 The DeckCast authors
 
-#include "deckcast/ripper/gap_plan.hpp"
+#include "deckcast/dub/gap_plan.hpp"
 
 #include <algorithm>
 
-namespace dc::ripper {
+namespace dc::dub {
 
 /// Gives the name that the settings and the log use.
 const char* to_string(GapMode mode) noexcept {
@@ -73,4 +73,4 @@ std::vector<TrackFile> plan_track_files(const cd::Toc& toc, std::span<const std:
     return files;
 }
 
-}  // namespace dc::ripper
+}  // namespace dc::dub

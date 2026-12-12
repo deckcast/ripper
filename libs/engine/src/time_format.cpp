@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 The DeckCast authors
 
-#include "deckcast/ripper/time_format.hpp"
+#include "deckcast/dub/time_format.hpp"
 
 #include <array>
 #include <cstdio>
 
-namespace dc::ripper {
+namespace dc::dub {
 
 /// Splits the sectors into minutes, seconds and sectors, and prints them.
 std::string format_sector_time(std::int64_t sectors) {
@@ -63,4 +63,4 @@ std::string format_date_utc(std::int64_t ms_since_1970) {
     return buffer.data();
 }
 
-}  // namespace dc::ripper
+}  // namespace dc::dub

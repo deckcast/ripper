@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 The DeckCast authors
 
-#include "deckcast/ripper/album.hpp"
+#include "deckcast/dub/album.hpp"
 
 #include <algorithm>
 
-namespace dc::ripper {
+namespace dc::dub {
 
 /// Finds the track by its number.
 const TrackMetadata* AlbumMetadata::track(int number) const noexcept {
@@ -153,4 +153,4 @@ std::vector<std::pair<std::string, std::string>> track_tags(const AlbumMetadata&
     return tags;
 }
 
-}  // namespace dc::ripper
+}  // namespace dc::dub

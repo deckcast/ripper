@@ -8,13 +8,13 @@
 #include <fstream>
 #include <map>
 
-#include "deckcast/ripper/disc.hpp"
-#include "deckcast/ripper/drive_offset.hpp"
-#include "deckcast/ripper/user_dirs.hpp"
+#include "deckcast/dub/disc.hpp"
+#include "deckcast/dub/drive_offset.hpp"
+#include "deckcast/dub/user_dirs.hpp"
 #include "emulated_disc.hpp"
 #include "test_dir.hpp"
 
-namespace dc::ripper {
+namespace dc::dub {
 namespace {
 
 /// Makes a drive offset list in the AccurateRip format: 69 bytes for each drive.
@@ -195,4 +195,4 @@ TEST(UserDirs, CtdbUserId) {
 }
 
 }  // namespace
-}  // namespace dc::ripper
+}  // namespace dc::dub

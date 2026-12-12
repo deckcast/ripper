@@ -7,8 +7,8 @@
 /// The front cover of a release from the Cover Art Archive, and the cover in the files of a rip.
 
 #include <deckcast/base/result.hpp>
+#include <deckcast/dub/album.hpp>
 #include <deckcast/net/http.hpp>
-#include <deckcast/ripper/album.hpp>
 
 #include <cstddef>
 #include <filesystem>
@@ -16,7 +16,7 @@
 #include <span>
 #include <string>
 
-namespace dc::ripper {
+namespace dc::dub {
 
 /// Gives the MIME type of image data from its first bytes: "image/jpeg", "image/png", or an empty
 /// text for other data.
@@ -40,4 +40,4 @@ namespace dc::ripper {
 [[nodiscard]] Result<std::filesystem::path> write_cover_file(const std::filesystem::path& folder, const CoverArt& cover,
                                                              bool overwrite);
 
-}  // namespace dc::ripper
+}  // namespace dc::dub

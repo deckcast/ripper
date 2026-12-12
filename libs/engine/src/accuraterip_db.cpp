@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 The DeckCast authors
 
-#include "deckcast/ripper/accuraterip_db.hpp"
+#include "deckcast/dub/accuraterip_db.hpp"
 
 #include <cstdint>
 #include <span>
 #include <string>
 
-namespace dc::ripper {
+namespace dc::dub {
 
 /// Sends a GET for the URL of the disc and reads the body.
 Result<AccurateRipData> fetch_accuraterip(net::HttpClient& http, const cd::AccurateRipId& id) {
@@ -35,4 +35,4 @@ Result<AccurateRipData> fetch_accuraterip(net::HttpClient& http, const cd::Accur
     return data;
 }
 
-}  // namespace dc::ripper
+}  // namespace dc::dub

@@ -6,7 +6,7 @@
 #include <charconv>
 #include <string_view>
 
-namespace dc::ripper::cli {
+namespace dc::dub::cli {
 
 namespace {
 
@@ -71,7 +71,7 @@ std::optional<std::optional<media::Codec>> to_format(std::string_view name) {
 
 /// Writes the commands and the options.
 std::string usage() {
-    return "Usage: deckcast-ripper-cli <command> [options]\n"
+    return "Usage: deckcast-dub-cli <command> [options]\n"
            "\n"
            "Commands:\n"
            "  rip            Rip the disc (the default when options are given)\n"
@@ -322,4 +322,4 @@ Result<Options> parse_options(const std::vector<std::string>& args) {
     return o;
 }
 
-}  // namespace dc::ripper::cli
+}  // namespace dc::dub::cli

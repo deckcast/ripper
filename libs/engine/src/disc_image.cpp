@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 The DeckCast authors
 
-#include "deckcast/ripper/disc_image.hpp"
+#include "deckcast/dub/disc_image.hpp"
 
 #include <deckcast/cd/cdg.hpp>
 #include <deckcast/formats/cue.hpp>
@@ -12,7 +12,7 @@
 #include <fstream>
 #include <system_error>
 
-namespace dc::ripper {
+namespace dc::dub {
 
 namespace {
 
@@ -343,4 +343,4 @@ Result<ImageReport> rip_image(RawSectorReader& reader, const DiscInfo& disc, con
     return report;
 }
 
-}  // namespace dc::ripper
+}  // namespace dc::dub

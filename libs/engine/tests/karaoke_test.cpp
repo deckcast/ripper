@@ -3,13 +3,13 @@
 
 #include <gtest/gtest.h>
 
-#include "deckcast/ripper/karaoke.hpp"
+#include "deckcast/dub/karaoke.hpp"
 #include "raw_disc.hpp"
 #include "test_dir.hpp"
 
 #include <atomic>
 
-namespace dc::ripper {
+namespace dc::dub {
 namespace {
 
 using test::RawDisc;
@@ -139,4 +139,4 @@ TEST(Karaoke, Errors) {
 }
 
 }  // namespace
-}  // namespace dc::ripper
+}  // namespace dc::dub

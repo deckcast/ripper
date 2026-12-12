@@ -3,13 +3,13 @@
 
 #include <gtest/gtest.h>
 
-#include "deckcast/ripper/disc_image.hpp"
+#include "deckcast/dub/disc_image.hpp"
 #include "raw_disc.hpp"
 #include "test_dir.hpp"
 
 #include <atomic>
 
-namespace dc::ripper {
+namespace dc::dub {
 namespace {
 
 using test::RawDisc;
@@ -228,4 +228,4 @@ TEST(DiscImage, ExistingFilesAndCancel) {
 }
 
 }  // namespace
-}  // namespace dc::ripper
+}  // namespace dc::dub

@@ -2,10 +2,10 @@
 
 ## Get the source
 
-Ripper uses DeckCast core as a git submodule in `external/core`. Clone with the submodules:
+Dub uses DeckCast core as a git submodule in `external/core`. Clone with the submodules:
 
 ```
-git clone --recursive https://github.com/deckcast/ripper.git
+git clone --recursive https://github.com/deckcast/dub.git
 ```
 
 If you cloned without `--recursive`, run `git submodule update --init --recursive`.
@@ -49,7 +49,7 @@ The `-ninja` presets on Windows can use ccache. Run them from a developer comman
 
 `vcpkg-configuration.json` adds the ports folder of core (`external/core/ports`) as an overlay, so that vcpkg builds the libraries that core keeps a copy of, for example PFFFT, the same way as core.
 
-`vcpkg.json` has the same dependencies and the same `builtin-baseline` as the `vcpkg.json` of core. When you move the core pin to a core that changes its `vcpkg.json`, change the `vcpkg.json` of Ripper in the same commit.
+`vcpkg.json` has the same dependencies and the same `builtin-baseline` as the `vcpkg.json` of core. When you move the core pin to a core that changes its `vcpkg.json`, change the `vcpkg.json` of Dub in the same commit.
 
 ## Build without vcpkg
 
@@ -67,38 +67,38 @@ ctest --preset dev
 
 | Program | Contents |
 | --- | --- |
-| `app/deckcast-ripper` | The window program. See [window.md](window.md) |
-| `app/ripper_app_tests` | The tests of the window program |
-| `cli/deckcast-ripper-cli` | The command-line program. See [cli.md](cli.md) |
-| `cli/ripper_cli_tests` | The tests of the command line |
-| `libs/engine/ripper_engine_tests` | The unit tests of the rip engine |
-| `libs/engine/ripper_engine_bench` | The benchmarks of the rip engine |
+| `app/deckcast-dub` | The window program. See [window.md](window.md) |
+| `app/dub_app_tests` | The tests of the window program |
+| `cli/deckcast-dub-cli` | The command-line program. See [cli.md](cli.md) |
+| `cli/dub_cli_tests` | The tests of the command line |
+| `libs/engine/dub_engine_tests` | The unit tests of the rip engine |
+| `libs/engine/dub_engine_bench` | The benchmarks of the rip engine |
 
 ## Options
 
 | Option | Default | Effect |
 | --- | --- | --- |
-| `RIPPER_BUILD_TESTS` | ON | Builds the test executables |
-| `RIPPER_BUILD_BENCHMARKS` | OFF (the presets set ON) | Builds the Google Benchmark executables |
-| `RIPPER_BUILD_APP` | ON | Builds the window program and `dc_ui` |
+| `DUB_BUILD_TESTS` | ON | Builds the test executables |
+| `DUB_BUILD_BENCHMARKS` | OFF (the presets set ON) | Builds the Google Benchmark executables |
+| `DUB_BUILD_APP` | ON | Builds the window program and `dc_ui` |
 
 The options of core, for example `DC_FETCH_DEPS` and `DC_WARNINGS_AS_ERRORS`, also apply. The build does not build the tests, the benchmarks or the examples of core. The CI of core runs them.
 
 ## Benchmarks
 
-Every part of Ripper that does real-time or bulk-data work has Google Benchmark benchmarks, for example the rip, the checksums and the encode. New code on a hot path must come with a benchmark.
+Every part of Dub that does real-time or bulk-data work has Google Benchmark benchmarks, for example the rip, the checksums and the encode. New code on a hot path must come with a benchmark.
 
 Run them with the `linux-bench` preset:
 
 ```
 cmake --preset linux-bench
 cmake --build --preset linux-bench
-build/linux-bench/libs/engine/ripper_engine_bench
+build/linux-bench/libs/engine/dub_engine_bench
 ```
 
 ## CI
 
-CI builds and tests Ripper on Windows (MSVC), Linux (GCC, clang and clang with AddressSanitizer) and macOS. The cache rules are the same as in core: the vcpkg tool, the vcpkg packages and downloads, ccache on all platforms (the Windows job uses a `-ninja` preset) and the `FetchContent` sources. A job saves the caches also when it fails or is cancelled. A new push to a pull request cancels the older run of that pull request.
+CI builds and tests Dub on Windows (MSVC), Linux (GCC, clang and clang with AddressSanitizer) and macOS. The cache rules are the same as in core: the vcpkg tool, the vcpkg packages and downloads, ccache on all platforms (the Windows job uses a `-ninja` preset) and the `FetchContent` sources. A job saves the caches also when it fails or is cancelled. A new push to a pull request cancels the older run of that pull request.
 
 The benchmark job runs the benchmarks of each pull request and compares them with the last run on `main`. A slowdown of more than 15% gives a warning in the job summary.
 

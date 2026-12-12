@@ -1,8 +1,8 @@
 {
   "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
-  "name": "deckcast-ripper",
+  "name": "deckcast-dub",
   "version": "0.1.0",
-  "description": "DeckCast Ripper: secure audio CD ripper",
+  "description": "DeckCast Dub: rip, burn, image and master floppies, CDs and DVDs",
   "license": "GPL-3.0-or-later",
   "builtin-baseline": "9eec002df1cd109f8f104cd966a763daf9751489",
   "dependencies": [

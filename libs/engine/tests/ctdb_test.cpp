@@ -5,9 +5,9 @@
 
 #include <deckcast/cd/mmc.hpp>
 
-#include "deckcast/ripper/ctdb.hpp"
+#include "deckcast/dub/ctdb.hpp"
 
-namespace dc::ripper {
+namespace dc::dub {
 namespace {
 
 /// The answer of the CTDB server for the six-track example disc of the MusicBrainz documentation.
@@ -169,4 +169,4 @@ TEST(Ctdb, Submit) {
 }
 
 }  // namespace
-}  // namespace dc::ripper
+}  // namespace dc::dub

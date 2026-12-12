@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# ripper_engine: the rip engine of Ripper. It has no UI, so the window program and the
+# dub_engine: the rip engine of Dub. It has no UI, so the window program and the
 # command-line program use the same code.
 
-ripper_add_library(engine
+dub_add_library(engine
   SOURCES
     src/accuraterip_db.cpp
     src/album.cpp
@@ -40,12 +40,13 @@ ripper_add_library(engine
     tests/karaoke_test.cpp
     tests/rip_session_test.cpp
     tests/time_format_test.cpp
+    tests/user_dirs_test.cpp
     tests/wav_writer_test.cpp
   TEST_DEPS
-    ripper_test_support
+    dub_test_support
   BENCHMARKS
     bench/engine_bench.cpp
   BENCH_DEPS
-    ripper_test_support)
+    dub_test_support)
 
-target_compile_definitions(ripper_engine PRIVATE RIPPER_VERSION="${PROJECT_VERSION}")
+target_compile_definitions(dub_engine PRIVATE DUB_VERSION="${PROJECT_VERSION}")

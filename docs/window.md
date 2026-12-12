@@ -1,6 +1,6 @@
 # The window program
 
-`deckcast-ripper` is the window program of Ripper. It uses the `dc_ui` toolkit and the rip engine.
+`deckcast-dub` is the window program of Dub. It uses the `dc_ui` toolkit and the rip engine.
 
 ![The main window during a rip of the demo disc](images/main-window-light.png)
 
@@ -34,9 +34,9 @@ The program keeps the output folder, the format, the gap mode, the read offset, 
 
 | System | Folder |
 | --- | --- |
-| Windows | `%APPDATA%\DeckCast Ripper` |
-| macOS | `~/Library/Application Support/DeckCast Ripper` |
-| Linux | `$XDG_CONFIG_HOME/deckcast-ripper` (usually `~/.config/deckcast-ripper`) |
+| Windows | `%APPDATA%\DeckCast Dub` |
+| macOS | `~/Library/Application Support/DeckCast Dub` |
+| Linux | `$XDG_CONFIG_HOME/deckcast-dub` (usually `~/.config/deckcast-dub`) |
 
 ## Options
 

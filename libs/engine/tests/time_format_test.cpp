@@ -6,10 +6,10 @@
 #include <cstdint>
 #include <limits>
 
-#include "deckcast/ripper/time_format.hpp"
-#include "deckcast/ripper/version.hpp"
+#include "deckcast/dub/time_format.hpp"
+#include "deckcast/dub/version.hpp"
 
-namespace dc::ripper {
+namespace dc::dub {
 namespace {
 
 /// Checks zero, one sector and the change from 74 sectors to one second.
@@ -50,7 +50,7 @@ TEST(FormatSize, Units) {
 TEST(Version, ProgramNameHasTheVersion) {
     EXPECT_FALSE(version().empty());
     EXPECT_NE(program_name().find(version()), std::string_view::npos);
-    EXPECT_EQ(program_name().substr(0, 15), "DeckCast Ripper");
+    EXPECT_EQ(program_name().substr(0, 13), "DeckCast Dub ");
 }
 
 /// Checks UTC dates at the start of 1970, a leap day, the end of a year and before 1970.
@@ -63,4 +63,4 @@ TEST(TimeFormat, DateUtc) {
 }
 
 }  // namespace
-}  // namespace dc::ripper
+}  // namespace dc::dub

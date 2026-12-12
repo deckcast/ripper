@@ -5,9 +5,9 @@
 
 #include <string>
 
-#include "deckcast/ripper/album.hpp"
+#include "deckcast/dub/album.hpp"
 
-namespace dc::ripper {
+namespace dc::dub {
 namespace {
 
 /// Gives the value of a tag, or an empty string.
@@ -107,9 +107,9 @@ TEST(Album, EmptyValuesGiveNoTags) {
 }
 
 }  // namespace
-}  // namespace dc::ripper
+}  // namespace dc::dub
 
-namespace dc::ripper {
+namespace dc::dub {
 namespace {
 
 /// Checks that choose_album uses the release, then CD-TEXT, then empty titles, and adds the disc facts.
@@ -155,4 +155,4 @@ TEST(Album, ChooseAlbumFallsBack) {
 }
 
 }  // namespace
-}  // namespace dc::ripper
+}  // namespace dc::dub

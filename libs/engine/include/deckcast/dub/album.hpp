@@ -8,8 +8,8 @@
 /// tags of the encoded files.
 
 #include <deckcast/cd/cdtext.hpp>
+#include <deckcast/dub/disc.hpp>
 #include <deckcast/net/metadata.hpp>
-#include <deckcast/ripper/disc.hpp>
 
 #include <cstddef>
 #include <optional>
@@ -17,7 +17,7 @@
 #include <utility>
 #include <vector>
 
-namespace dc::ripper {
+namespace dc::dub {
 
 /// The front cover of an album: the bytes of a JPEG or PNG file.
 struct CoverArt {
@@ -80,4 +80,4 @@ struct AlbumMetadata {
 [[nodiscard]] std::vector<std::pair<std::string, std::string>> track_tags(const AlbumMetadata& album, int number,
                                                                           int track_total);
 
-}  // namespace dc::ripper
+}  // namespace dc::dub

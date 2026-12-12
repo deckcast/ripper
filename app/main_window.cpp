@@ -4,8 +4,8 @@
 #include "main_window.hpp"
 
 #include <deckcast/base/path.hpp>
-#include <deckcast/ripper/time_format.hpp>
-#include <deckcast/ripper/version.hpp>
+#include <deckcast/dub/time_format.hpp>
+#include <deckcast/dub/version.hpp>
 
 #include <algorithm>
 #include <array>
@@ -15,7 +15,7 @@
 #include <string_view>
 #include <utility>
 
-namespace dc::ripper::app {
+namespace dc::dub::app {
 
 namespace {
 
@@ -174,7 +174,7 @@ void MainWindow::build() {
 
     auto& header = page.emplace<ui::Stack>(ui::Axis::horizontal, 10.0f);
     header.set_align(ui::Align::center);
-    header.emplace<ui::Label>("DeckCast Ripper", ui::TextRole::display).set_flex(1);
+    header.emplace<ui::Label>("DeckCast Dub", ui::TextRole::display).set_flex(1);
     drive_list_ = &header.emplace<ui::Dropdown>(std::vector<std::string>{"No CD drive"});
     drive_list_->set_fixed_size({260, 0});
     read_button_ = &header.emplace<ui::Button>("Read disc");
@@ -183,7 +183,7 @@ void MainWindow::build() {
     database_button_->on_click([this] { show_database_dialog(); });
     eject_button_ = &header.emplace<ui::Button>("Eject");
     auto& about = header.emplace<ui::Button>("About");
-    about.set_tooltip("About DeckCast Ripper: version, source code and licences");
+    about.set_tooltip("About DeckCast Dub: version, source code and licences");
     about.on_click([this] { show_about(); });
     eject_button_->on_click([this] {
         if (auto ok = source_->eject(selected_drive()); !ok.ok()) {
@@ -407,7 +407,7 @@ void MainWindow::apply_loaded(Result<LoadedDisc> loaded) {
     }
     if (loaded_->disc.needs_image() && loaded_->notes.empty()) {
         show_notice(ui::NoticeKind::info, "This is a " + loaded_->disc.kind() + " disc",
-                    "Ripper keeps it as a disc image: a BIN file, a CUE sheet and a SUB file.");
+                    "Dub keeps it as a disc image: a BIN file, a CUE sheet and a SUB file.");
     }
     set_state(State::ready);
 }
@@ -789,7 +789,7 @@ Result<std::unique_ptr<RipCatalog>> file_catalog(const std::filesystem::path& fi
 void MainWindow::show_about() {
     dc::AboutInfo info = about_;
     if (info.product.empty()) {
-        info.product = "DeckCast Ripper";
+        info.product = "DeckCast Dub";
         info.version = std::string(version());
     }
     ui::show_about(root_.context(), std::move(info));
@@ -799,7 +799,7 @@ void MainWindow::show_about() {
 void MainWindow::show_database_dialog() {
     auto dialog = std::make_unique<ui::Dialog>("Connect to a database?", 560.0F);
     auto& text = dialog->set_body(std::make_unique<ui::Label>(
-        "A database keeps your library and shares it with the other DeckCast programs. Without one, Ripper works "
+        "A database keeps your library and shares it with the other DeckCast programs. Without one, Dub works "
         "with the files only.",
         ui::TextRole::body));
     text.set_wrap(true);
@@ -1067,4 +1067,4 @@ void MainWindow::relayout() {
     root_.context().invalidate();
 }
 
-}  // namespace dc::ripper::app
+}  // namespace dc::dub::app

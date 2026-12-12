@@ -12,7 +12,7 @@
 
 #include <vector>
 
-namespace dc::ripper {
+namespace dc::dub {
 
 /// The AccurateRip data of a disc.
 struct AccurateRipData {
@@ -25,4 +25,4 @@ struct AccurateRipData {
 /// answer or gives another error status, and with parse for a file that is not a database file.
 [[nodiscard]] Result<AccurateRipData> fetch_accuraterip(net::HttpClient& http, const cd::AccurateRipId& id);
 
-}  // namespace dc::ripper
+}  // namespace dc::dub

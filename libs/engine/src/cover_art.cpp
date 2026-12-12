@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 The DeckCast authors
 
-#include "deckcast/ripper/cover_art.hpp"
+#include "deckcast/dub/cover_art.hpp"
 
 #include <deckcast/tags/tags.hpp>
 
 #include <fstream>
 #include <system_error>
 
-namespace dc::ripper {
+namespace dc::dub {
 
 /// Compares the first bytes with the JPEG and PNG signatures.
 std::string image_mime_type(std::span<const std::byte> data) noexcept {
@@ -102,4 +102,4 @@ Result<std::filesystem::path> write_cover_file(const std::filesystem::path& fold
     return file;
 }
 
-}  // namespace dc::ripper
+}  // namespace dc::dub

@@ -8,14 +8,14 @@
 /// the program and make screenshots without a CD drive. The UI tests use it too.
 
 #include <deckcast/cd/ripper.hpp>
-#include <deckcast/ripper/album.hpp>
-#include <deckcast/ripper/disc.hpp>
-#include <deckcast/ripper/raw_reader.hpp>
+#include <deckcast/dub/album.hpp>
+#include <deckcast/dub/disc.hpp>
+#include <deckcast/dub/raw_reader.hpp>
 
 #include <atomic>
 #include <cstdint>
 
-namespace dc::ripper {
+namespace dc::dub {
 
 /// Gives the facts of the demo disc: eight tracks of about 20 seconds with pregaps of 0 to 2
 /// seconds, an ISRC on each track, and CD+G graphics in the sub-channel.
@@ -48,4 +48,4 @@ private:
     int delay_us_;
 };
 
-}  // namespace dc::ripper
+}  // namespace dc::dub

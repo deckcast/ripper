@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 The DeckCast authors
 
-#include "deckcast/ripper/ctdb.hpp"
+#include "deckcast/dub/ctdb.hpp"
 
 #include <algorithm>
 #include <array>
 #include <random>
 #include <string>
 
-namespace dc::ripper {
+namespace dc::dub {
 
 namespace {
 
@@ -121,4 +121,4 @@ Result<CtdbSubmitOutcome> submit_ctdb(net::HttpClient& http, const cd::CtdbSubmi
     return out;
 }
 
-}  // namespace dc::ripper
+}  // namespace dc::dub

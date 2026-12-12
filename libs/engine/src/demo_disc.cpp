@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 The DeckCast authors
 
-#include "deckcast/ripper/demo_disc.hpp"
+#include "deckcast/dub/demo_disc.hpp"
 
 #include <deckcast/cd/cdg.hpp>
 #include <deckcast/cd/mmc.hpp>
@@ -12,7 +12,7 @@
 #include <cmath>
 #include <thread>
 
-namespace dc::ripper {
+namespace dc::dub {
 
 namespace {
 
@@ -165,4 +165,4 @@ Result<void> DemoSectorReader::read_raw(std::int32_t lba, std::uint32_t count, c
     return {};
 }
 
-}  // namespace dc::ripper
+}  // namespace dc::dub

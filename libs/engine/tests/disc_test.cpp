@@ -5,10 +5,10 @@
 
 #include <deckcast/cd/subchannel.hpp>
 
-#include "deckcast/ripper/accuraterip_db.hpp"
-#include "deckcast/ripper/disc.hpp"
+#include "deckcast/dub/accuraterip_db.hpp"
+#include "deckcast/dub/disc.hpp"
 
-namespace dc::ripper {
+namespace dc::dub {
 namespace {
 
 /// Makes a TOC with audio tracks at the starts and a lead-out.
@@ -163,4 +163,4 @@ TEST(AccurateRipDb, FoundMissingAndError) {
 }
 
 }  // namespace
-}  // namespace dc::ripper
+}  // namespace dc::dub

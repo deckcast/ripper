@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 The DeckCast authors
 
-// The schema of the Ripper tables in the shared database, for each back end. The tables of all back
+// The schema of the Dub tables in the shared database, for each back end. The tables of all back
 // ends have the same names and columns. The rip tracks refer to the library tracks by ID without a
 // foreign key, because the library is a different module with its own versions; a removed library
 // track leaves its rip track with an ID that find_track() does not find.
 
-#include <deckcast/ripper/rip_catalog.hpp>
+#include <deckcast/dub/rip_catalog.hpp>
 
-namespace dc::ripper {
+namespace dc::dub {
 
 namespace {
 
 /// The description of version 1, for the migration log.
-constexpr std::string_view v1_text = "Ripper: rips and rip tracks";
+constexpr std::string_view v1_text = "Dub: rips and rip tracks";
 
 /// Version 1 for SQLite.
 constexpr std::string_view sqlite_v1 = R"sql(
@@ -248,4 +248,4 @@ std::span<const db::Migration> catalog_schema(db::Backend backend) noexcept {
     return sqlite_steps;
 }
 
-}  // namespace dc::ripper
+}  // namespace dc::dub

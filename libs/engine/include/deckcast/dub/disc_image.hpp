@@ -9,9 +9,9 @@
 /// the audio rip cannot keep: CD-i, mixed-mode and other data discs. Run it on a worker thread.
 
 #include <deckcast/base/result.hpp>
-#include <deckcast/ripper/album.hpp>
-#include <deckcast/ripper/disc.hpp>
-#include <deckcast/ripper/raw_reader.hpp>
+#include <deckcast/dub/album.hpp>
+#include <deckcast/dub/disc.hpp>
+#include <deckcast/dub/raw_reader.hpp>
 
 #include <atomic>
 #include <cstdint>
@@ -20,7 +20,7 @@
 #include <string>
 #include <vector>
 
-namespace dc::ripper {
+namespace dc::dub {
 
 /// The kind of the sectors of a track in an image.
 enum class ImageTrackMode {
@@ -82,4 +82,4 @@ struct ImageReport {
                                             const std::function<void(double)>& progress = {},
                                             const std::atomic<bool>* cancel = nullptr);
 
-}  // namespace dc::ripper
+}  // namespace dc::dub

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 The DeckCast authors
 
-#include "deckcast/ripper/raw_reader.hpp"
+#include "deckcast/dub/raw_reader.hpp"
 
 #include <vector>
 
-namespace dc::ripper {
+namespace dc::dub {
 
 namespace {
 
@@ -34,4 +34,4 @@ void DriveRawReader::defeat_raw_cache(std::int32_t lba, std::int32_t disc_end) {
     (void)drive_.read_raw(far, 1, cd::SubchannelMode::none, sector);
 }
 
-}  // namespace dc::ripper
+}  // namespace dc::dub

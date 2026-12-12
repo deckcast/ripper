@@ -5,16 +5,16 @@
 
 #include <deckcast/base/path.hpp>
 #include <deckcast/base/settings.hpp>
-#include <deckcast/ripper/user_dirs.hpp>
+#include <deckcast/dub/user_dirs.hpp>
 
 #include <cstdlib>
 #include <cstring>
 #include <string>
 #include <system_error>
 
-namespace dc::ripper::app {
+namespace dc::dub::app {
 
-/// Puts the settings file into the settings folder of Ripper.
+/// Puts the settings file into the settings folder of Dub.
 std::filesystem::path settings_file() {
     return config_dir() / "settings.json";
 }
@@ -78,4 +78,4 @@ void save_settings(const AppSettings& settings, const std::filesystem::path& fil
     (void)v.save(file);
 }
 
-}  // namespace dc::ripper::app
+}  // namespace dc::dub::app

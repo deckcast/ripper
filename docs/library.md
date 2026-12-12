@@ -1,27 +1,27 @@
 # The shared library
 
-The database is optional. Without a database, Ripper writes the files only and does not use `dc_db`.
+The database is optional. Without a database, Dub writes the files only and does not use `dc_db`.
 
-When a database is connected, Ripper adds the files after a rip to the music library of the shared DeckCast database, and records the rip. Floor, Air, Label and Vox use the same database, so they show the new tracks.
+When a database is connected, Dub adds the files after a rip to the music library of the shared DeckCast database, and records the rip. Floor, Air, Label and Vox use the same database, so they show the new tracks.
 
-## What Ripper writes
+## What Dub writes
 
 | Data | Where | Contents |
 | --- | --- | --- |
 | Tracks | The library tables of core (`dc_library`) | One track for each output file, with the tags of the file. A second rip of the same files reads the tags again and keeps the rating, the colour and the plays |
 | Rips | The table `ripper_rip` | One row for each rip: the time, the MusicBrainz disc ID, the AccurateRip disc identity, the release, the album, the drive, the read offset, the gap mode, the CUE sheet, the log and the result |
 | Rip tracks | The table `ripper_rip_track` | One row for each track of a rip: the library track, the file, the copy CRC, the file CRC, the AccurateRip checksums and confidence, the suspicious sectors, the extra reads, the peak and the encode error |
-| Changes | The change log of core (`dc_change`) | A change for each library track and for each rip, with the origin `ripper` |
+| Changes | The change log of core (`dc_change`) | A change for each library track and for each rip, with the origin `dub` |
 
 All writes of one rip are in one transaction. Thus the other programs see the complete rip or nothing.
 
 A track that has no file (for example after a failed encode) gets no library track and a note. The rip is still recorded.
 
-The Ripper tables are the schema module `ripper` (version 1). There is a schema for each back end of core: SQLite, MySQL and MariaDB, PostgreSQL, SQL Server and Firebird. The tests of Ripper use SQLite. The rip tracks refer to the library tracks by ID, without a foreign key, because the library is a different schema module.
+The Dub tables are the schema module `ripper` (version 1). The module and the tables keep the names from the time when Dub had the name Ripper, because databases that exist already have these names. There is a schema for each back end of core: SQLite, MySQL and MariaDB, PostgreSQL, SQL Server and Firebird. The tests of Dub use SQLite. The rip tracks refer to the library tracks by ID, without a foreign key, because the library is a different schema module.
 
 ## Connect to a database
 
-Ripper does not connect to a database by itself. When the window opens, it shows the dialog **Connect to a database?**:
+Dub does not connect to a database by itself. When the window opens, it shows the dialog **Connect to a database?**:
 
 ![The database dialog](images/database-dialog-light.png)
 
@@ -29,7 +29,7 @@ Ripper does not connect to a database by itself. When the window opens, it shows
 | --- | --- |
 | **Shared DeckCast library** | Connects to the shared database of the user (see the next section). The button is disabled when core finds no correct profile |
 | **Choose database file...** | Opens the file dialog for a SQLite file (`*.sqlite`, `*.db`) that exists, and connects to it |
-| **No database** | Closes the dialog. Ripper works with the files only |
+| **No database** | Closes the dialog. Dub works with the files only |
 | **Disconnect** | Shown only when a database is connected. Closes the database |
 
 The **Database...** button in the header shows the same dialog again, so you can change to a different database or disconnect. The button is disabled during a rip. A connect runs on its own thread. When it fails, a notice tells why, and the old database stays connected. The right side of the status bar shows `Database: <name>` or `No database`.
@@ -57,7 +57,7 @@ The shared DeckCast library uses the profile that core finds. See `external/core
 
 | File | Contents |
 | --- | --- |
-| `libs/catalog/include/deckcast/ripper/rip_catalog.hpp` | `RipCatalog`, `RipRecord`, `make_rip_record` and `catalog_schema` |
+| `libs/catalog/include/deckcast/dub/rip_catalog.hpp` | `RipCatalog`, `RipRecord`, `make_rip_record` and `catalog_schema` |
 | `libs/catalog/src/rip_catalog.cpp` | The open, the add and the queries |
 | `libs/catalog/src/catalog_schema.cpp` | The SQL of each back end |
 | `libs/catalog/tests/rip_catalog_test.cpp` | Tests with a rip of an emulated disc into FLAC files |
