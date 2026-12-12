@@ -189,6 +189,4 @@ A pressed SACD needs a cutting master and a disc mark from licensed tools. Dub g
 
 ## Open items
 
-- The product mark: core now has `ui::Product::dub` with three ember flames (`#FF7A45`). Change Dub to it.
-- The images in `docs/images` show the old name. Make them again after the change of the product mark.
 - macOS drive access is not in core at this time.
