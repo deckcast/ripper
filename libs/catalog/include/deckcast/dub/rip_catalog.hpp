@@ -6,11 +6,8 @@
 /// @file
 /// The rip catalog: Dub's part of the shared DeckCast database. After a rip, the catalog adds the
 /// files to the music library and records the rip (the disc, the drive, the CRCs and the AccurateRip
-/// result of each track) in the tables of the module "ripper". All changes go into the change log with
+/// result of each track) in the tables of the module "dub". All changes go into the change log with
 /// the origin "dub", so Floor, Air, Label and Vox see the new tracks.
-///
-/// The module and its tables keep the names "ripper", "ripper_rip" and "ripper_rip_track" from the time
-/// when Dub had the name Ripper. Databases that exist already have these names, so do not change them.
 ///
 /// A RipCatalog is for one thread at a time, as its connection is. Do not use it on the UI thread:
 /// a server database can be slow.
@@ -39,9 +36,8 @@ namespace dc::dub {
 /// The origin of the changes of Dub in the change log.
 inline constexpr std::string_view kCatalogOrigin = "dub";
 
-/// The schema module of the Dub tables in the shared database. The name is from the time when Dub had
-/// the name Ripper. Do not change it, because the migration log of each database has this name.
-inline constexpr std::string_view kCatalogModule = "ripper";
+/// The schema module of the Dub tables in the shared database.
+inline constexpr std::string_view kCatalogModule = "dub";
 
 /// The schema version of the Dub tables that this code writes.
 inline constexpr int kCatalogSchemaVersion = 1;

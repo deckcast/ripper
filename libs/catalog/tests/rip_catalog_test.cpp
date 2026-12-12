@@ -135,7 +135,7 @@ TEST(RipCatalog, AddsTheTracksAndRecordsTheRip) {
     EXPECT_EQ(back, expected);
 
     // The other programs see three new library tracks and one rip.
-    EXPECT_EQ(change_count(*catalog, "ripper"), 1);
+    EXPECT_EQ(change_count(*catalog, "dub"), 1);
     EXPECT_GE(change_count(*catalog, "library"), 3);
 }
 

@@ -187,7 +187,7 @@ Result<AddedRip> RipCatalog::add_rip(const RipRecord& rip) {
     }
 
     auto inserted = conn.run(
-        "INSERT INTO ripper_rip (ripped_at_ms, musicbrainz_disc_id, accuraterip_disc, release_id, artist, album, "
+        "INSERT INTO dub_rip (ripped_at_ms, musicbrainz_disc_id, accuraterip_disc, release_id, artist, album, "
         "drive, read_offset, gap_mode, cue_sheet, log_file, ok) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         {rip.ripped_at_ms, rip.musicbrainz_disc_id, rip.accuraterip_disc, rip.release_id, rip.artist, rip.album,
          rip.drive, std::int64_t{rip.read_offset}, rip.gap_mode, path_text(rip.cue_sheet), path_text(rip.log),
@@ -197,7 +197,7 @@ Result<AddedRip> RipCatalog::add_rip(const RipRecord& rip) {
     }
     added.id = conn.last_insert_id();
 
-    auto insert_track = conn.prepare("INSERT INTO ripper_rip_track (" + std::string(kTrackColumns) +
+    auto insert_track = conn.prepare("INSERT INTO dub_rip_track (" + std::string(kTrackColumns) +
                                      ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
     if (!insert_track.ok()) {
         return insert_track.error();
@@ -241,7 +241,7 @@ Result<AddedRip> RipCatalog::add_rip(const RipRecord& rip) {
 /// Reads the rips of one WHERE clause, then their tracks with one query for each rip.
 Result<std::vector<RipRecord>> RipCatalog::select_rips(std::string_view where, const db::Value& value) {
     auto& conn = library_->connection();
-    auto select = conn.prepare("SELECT " + std::string(kRipColumns) + " FROM ripper_rip WHERE " + std::string(where) +
+    auto select = conn.prepare("SELECT " + std::string(kRipColumns) + " FROM dub_rip WHERE " + std::string(where) +
                                " ORDER BY ripped_at_ms DESC, id DESC");
     if (!select.ok()) {
         return select.error();
@@ -277,7 +277,7 @@ Result<std::vector<RipRecord>> RipCatalog::select_rips(std::string_view where, c
     }
 
     auto select_tracks = conn.prepare("SELECT " + std::string(kTrackColumns) +
-                                      " FROM ripper_rip_track WHERE rip_id = ? ORDER BY track_number");
+                                      " FROM dub_rip_track WHERE rip_id = ? ORDER BY track_number");
     if (!select_tracks.ok()) {
         return select_tracks.error();
     }
@@ -343,9 +343,9 @@ Result<std::optional<RipRecord>> RipCatalog::find_rip(RipId id) {
     return std::optional<RipRecord>{std::move(rips.value().front())};
 }
 
-/// Counts the rows of ripper_rip.
+/// Counts the rows of dub_rip.
 Result<std::int64_t> RipCatalog::rip_count() {
-    auto count = library_->connection().prepare("SELECT COUNT(*) FROM ripper_rip");
+    auto count = library_->connection().prepare("SELECT COUNT(*) FROM dub_rip");
     if (!count.ok()) {
         return count.error();
     }
