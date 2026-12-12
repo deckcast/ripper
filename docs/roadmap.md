@@ -21,11 +21,12 @@ Each `deckcast/dub-re-*` repository is a clean-room study of an older program. E
 
 The design canvas (draft 2) gives this layout. Each milestone puts its work in this layout.
 
-- **Start page.** Three choices: Create, Copy and Burn. Below them, the discs that Dub finds in the drives, each with a suggested task, and the recent projects. The setting "Show this page when Dub starts" is in Settings › General. When it is off, Dub opens the last tab.
+- **Start page.** Four choices: Create, Copy, Burn and Explore. Below them, the discs that Dub finds in the drives, each with a suggested task, and the recent projects. The setting "Show this page when Dub starts" is in Settings › General. When it is off, Dub opens the last tab.
 - **File menu.** Open, Open folder, Open recent, Save, Save as, Import CUE sheet, Export, Close and Quit.
 - **Create.** Audio CD (milestone 6), DVD-Video menus and DVD programming (milestone 7), Data disc (milestone 3), Floppy (milestone 5), Image file (milestone 4) and Folder (see [Create from a folder](#create-from-a-folder)).
 - **Copy.** A CD, DVD or floppy to files, to an image, to another disc, or to more than one of these in one job. Optional verification: AccurateRip and CTDB, test and copy, and a compare of each written disc with the original. Floppies through a drive, a Greaseweazle or a KryoFlux.
 - **Burn.** An image or a Dub project to a CD, DVD, BD or floppy drive, or to one or more USB drives.
+- **Explore.** Look inside a disc, a drive or an image, read only. **Files** shows the live files, the deleted files and the files that only an earlier session has. **Sessions** shows a map of the sessions and tracks, the sessions that a later session hides or writes over, and the unreadable sectors. **Lost files** searches free space for files by their headers. Recovered files go to another drive. Milestone 4 adds this tab, with the forensics of core.
 - **Devices and Jobs rail.** All drives and adapters, and the jobs in the queue, on each tab.
 
 ### Create from a folder
@@ -68,7 +69,7 @@ Core has most of the engine: `dc_cd` has disc-at-once and track-at-once writing,
 
 | Step | Contents | Reference |
 | --- | --- | --- |
-| 1 | The window layout of the [interface plan](#interface-plan): the start page, the Create, Copy and Burn tabs, the File menu and the Devices and Jobs rail. The rip moves to Copy › CD or DVD | `dub-re-imgburn` (modes) |
+| 1 | The window layout of the [interface plan](#interface-plan): the start page, the Create, Copy, Burn and Explore tabs, the File menu and the Devices and Jobs rail. The rip moves to Copy › CD or DVD | `dub-re-imgburn` (modes) |
 | 2 | Write an audio CD from a CUE sheet with WAV or FLAC files, or from a rip in the library: write speed, number of copies, test mode, write offset | `dub-re-eac`, `dub-re-imgburn` (Write) |
 | 3 | Erase CD-RW discs. Show the disc state (blank, appendable, rewritable) and the free space | `dub-re-cda` |
 | 4 | Copy CD: read the original to a raw image (sectors and sub-channel) in the temp folder, then write each copy from that image, with one drive or with two drives. If the temp folder is too small, write each copy directly from the original. Do not write a copy from the encoded files | `dub-re-eac` |
@@ -100,11 +101,11 @@ Core does not build file systems and does not write data discs at this time.
 | 1 | Core: image container readers and writers: ISO, BIN/CUE, CloneCD (CCD, IMG, SUB), Alcohol (MDS, MDF), Nero (NRG), DiscJuggler (CDI) | `dub-re-buster`, `dub-re-imgburn` |
 | 2 | Read mode: read a disc to ISO, BIN/CUE or CloneCD with the sub-channel. Software and hardware retries. Unreadable sectors in the log | `dub-re-imgburn` (Read), `dub-re-buster` |
 | 3 | Write an image file to a disc, with all its sessions and tracks | `dub-re-imgburn` (Write) |
-| 4 | Image browser: show the files of ISO 9660, Joliet, Rock Ridge, UDF and HFS file systems, and extract files | `dub-re-buster` |
+| 4 | Image browser and the Explore tab: show the files of ISO 9660, Joliet, Rock Ridge, UDF, HFS and the disk file systems of core, for an image, a disc or a drive, and extract files | `dub-re-buster` |
 | 5 | Convert images between formats. Checksum files (MD5, SHA-1, SHA-256) | `dub-re-buster` |
 | 6 | Compressed and virtual disk images: CSO, ZSO, GZ, ZIP, VHD, VHDX, VMDK, VDI, QCOW2, DMG | `dub-re-buster` |
 | 7 | Discovery: write test data and examine the surface of the disc. Speed graph | `dub-re-imgburn` (Discovery) |
-| 8 | Forensics, in core so that other programs can use it: deleted files in FAT, exFAT, NTFS, HFS, HFS+, ext and APFS, sessions and tracks that a later session hides or writes over, lost files found by their headers in free space, and forensic images (E01, Ex01, L01). Read only: Dub never writes to the source. See `external/core/docs/specs/disc-storage.md` | `dub-re-buster` |
+| 8 | Forensics, in core so that other programs can use it: deleted files in FAT, exFAT, NTFS, HFS, HFS+, ext and APFS, sessions and tracks that a later session hides or writes over, lost files found by their headers in free space, and forensic images (E01, Ex01, L01). Read only: Dub never writes to the source. The Explore tab shows the results (Files, Sessions, Lost files). See `external/core/docs/specs/disc-storage.md` | `dub-re-buster` |
 
 ## Milestone 5: floppies (reference design: `dub-re-wimg`)
 

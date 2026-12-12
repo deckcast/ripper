@@ -4,8 +4,8 @@
 #pragma once
 
 /// @file
-/// The frame of the Dub window: the menu bar, the header with the Start link and the Create, Copy and
-/// Burn tabs, the row of sub-tabs, the Devices and Jobs rail, and one content page for each sub-tab.
+/// The frame of the Dub window: the menu bar, the header with the Start link and the Create, Copy,
+/// Burn and Explore tabs, the row of sub-tabs, the Devices and Jobs rail, and one content page for each sub-tab.
 /// The start page is one of the pages. See docs/roadmap.md, "Interface plan".
 
 #include <deckcast/ui/ui.hpp>
@@ -20,7 +20,7 @@
 namespace dc::dub::app {
 
 /// The tabs of the header. The start page has no tab: the Start link in the header shows it.
-enum class Tab { start, create, copy, burn };
+enum class Tab { start, create, copy, burn, explore };
 
 /// The pages of the window: the start page and one page for each sub-tab.
 enum class Page {
@@ -36,10 +36,16 @@ enum class Page {
     copy_floppy,         ///< Copy › Floppy.
     burn_disc,           ///< Burn › Disc or floppy.
     burn_usb,            ///< Burn › USB drive.
+    explore_files,       ///< Explore › Files.
+    explore_sessions,    ///< Explore › Sessions.
+    explore_lost,        ///< Explore › Lost files.
 };
 
 /// The number of pages.
-inline constexpr std::size_t kPageCount = 12;
+inline constexpr std::size_t kPageCount = 15;
+
+/// The number of tabs in the header.
+inline constexpr std::size_t kTabCount = 4;
 
 /// The facts of one page.
 struct PageInfo {
@@ -140,8 +146,8 @@ private:
     Page current_{Page::start};
     ui::MenuBar* menu_bar_{nullptr};
     ui::Button* start_link_{nullptr};
-    std::array<ui::ToggleButton*, 3> tabs_{};
-    std::array<ui::Stack*, 3> sub_bars_{};
+    std::array<ui::ToggleButton*, kTabCount> tabs_{};
+    std::array<ui::Stack*, kTabCount> sub_bars_{};
     std::array<ui::ToggleButton*, kPageCount> sub_tabs_{};
     std::array<ui::Stack*, kPageCount> pages_{};
     ui::Stack* devices_{nullptr};

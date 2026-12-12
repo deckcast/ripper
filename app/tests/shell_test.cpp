@@ -24,6 +24,7 @@ TEST(Shell, FindsEachPageFromItsKey) {
     EXPECT_EQ(first_page(Tab::create), Page::create_audio_cd);
     EXPECT_EQ(first_page(Tab::copy), Page::copy_disc);
     EXPECT_EQ(first_page(Tab::burn), Page::burn_disc);
+    EXPECT_EQ(first_page(Tab::explore), Page::explore_files);
 }
 
 /// Checks that the shell starts on the start page and that show makes only one page visible.

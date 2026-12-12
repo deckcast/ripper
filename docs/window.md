@@ -11,12 +11,12 @@ The window has these parts. See the interface plan in [roadmap.md](roadmap.md#in
 | Part | Contents |
 | --- | --- |
 | Menu bar | **File** (Open, Open folder, Save, Save as, Import CUE sheet, Quit), **View** (the start page and the tabs), **Tools** (Database...) and **Help** (About DeckCast Dub). Ctrl+O, Ctrl+Shift+O, Ctrl+S, Ctrl+Shift+S and Ctrl+Q are the shortcuts. The menu items without a function at this time are disabled |
-| Header | **Start** (the start page), the tabs **Create**, **Copy** and **Burn**, and **Database...** |
-| Sub-tabs | The pages of the tab. Create: Audio CD, DVD-Video menus, DVD programming, Data disc, Floppy, Image file, Folder. Copy: CD or DVD, Floppy. Burn: Disc or floppy, USB drive |
+| Header | **Start** (the start page), the tabs **Create**, **Copy**, **Burn** and **Explore**, and **Database...** |
+| Sub-tabs | The pages of the tab. Create: Audio CD, DVD-Video menus, DVD programming, Data disc, Floppy, Image file, Folder. Copy: CD or DVD, Floppy. Burn: Disc or floppy, USB drive. Explore: Files, Sessions, Lost files |
 | Devices | The drives. Click a drive to show its page |
 | Jobs | The job that runs, with its progress |
 
-The start page shows the three tasks. To start Dub on the last page that you used, clear **Show this page when Dub starts**.
+The start page shows the four tasks. To start Dub on the last page that you used, clear **Show this page when Dub starts**.
 
 At this time, only **Copy › CD or DVD** works: it rips an audio CD. The other pages tell what they will do and the milestone of the roadmap that adds them.
 

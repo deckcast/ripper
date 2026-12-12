@@ -45,10 +45,19 @@ constexpr std::array<PageInfo, kPageCount> kPages{{
     {Page::burn_usb, Tab::burn, "burn-usb", "USB drive",
      "Write an image to one or more USB drives as it is, or make a bootable drive from an ISO, and verify each "
      "drive. Milestone 3 of the roadmap adds this page."},
+    {Page::explore_files, Tab::explore, "explore-files", "Files",
+     "Look inside a disc, a drive or an image, read only: live files, deleted files, and files that only an earlier "
+     "session has. Recover them to another drive. Milestone 4 of the roadmap adds this page."},
+    {Page::explore_sessions, Tab::explore, "explore-sessions", "Sessions",
+     "See a map of the sessions and tracks of a disc, the sessions that a later session hides or writes over, and "
+     "the unreadable sectors. Milestone 4 of the roadmap adds this page."},
+    {Page::explore_lost, Tab::explore, "explore-lost", "Lost files",
+     "Search free space and damaged areas for files by their headers, and recover them to another drive. Milestone 4 "
+     "of the roadmap adds this page."},
 }};
 
 /// The tabs of the header, in their order.
-constexpr std::array<Tab, 3> kTabs{Tab::create, Tab::copy, Tab::burn};
+constexpr std::array<Tab, kTabCount> kTabs{Tab::create, Tab::copy, Tab::burn, Tab::explore};
 
 /// Gives the index of a tab in kTabs. Tab::start gives 0; the callers do not use it.
 std::size_t tab_index(Tab tab) noexcept {
@@ -107,6 +116,7 @@ std::string_view tab_name(Tab tab) noexcept {
         case Tab::create: return "Create";
         case Tab::copy: return "Copy";
         case Tab::burn: return "Burn";
+        case Tab::explore: return "Explore";
     }
     return "Start";
 }
@@ -242,13 +252,13 @@ void Shell::build_start(bool show_start) {
         Tab tab;
         const char* text;
     };
-    const std::array<Task, 3> tasks{{
+    const std::array<Task, kTabCount> tasks{{
         {Tab::create, "Master a CD, author a DVD, build a data disc or a floppy, or start from a folder."},
         {Tab::copy, "Copy a CD, DVD or floppy to files, to another disc, or both. Verify the copy."},
         {Tab::burn, "Write an image or a Dub project to a CD, DVD, BD or floppy, or to USB drives."},
+        {Tab::explore, "Look inside a disc, drive or image. Find deleted files, hidden sessions and lost data."},
     }};
-    auto& row = page.emplace<ui::Stack>(ui::Axis::horizontal, 16.0f);
-    row.set_align(ui::Align::stretch);
+    auto& row = page.emplace<ui::Grid>(2, 16.0f);
     for (const auto& task : tasks) {
         auto& card = row.emplace<ui::Panel>(std::string(tab_name(task.tab)));
         card.set_flex(1);
@@ -256,7 +266,7 @@ void Shell::build_start(bool show_start) {
         body.set_padding(ui::Insets::all(12)).set_align(ui::Align::stretch);
         auto& text = body.emplace<ui::Label>(task.text, ui::TextRole::caption);
         text.set_wrap(true);
-        auto& subs = body.emplace<ui::Grid>(2, 6.0f);
+        auto& subs = body.emplace<ui::Grid>(3, 6.0f);
         for (const auto& p : kPages) {
             if (p.tab == task.tab) {
                 auto& sub = subs.emplace<ui::Button>(std::string(p.name));
