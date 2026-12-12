@@ -3,6 +3,7 @@
 
 #include <gtest/gtest.h>
 
+#include <deckcast/base/types.hpp>
 #include <deckcast/cd/crc.hpp>
 #include <deckcast/tags/tags.hpp>
 
@@ -19,7 +20,7 @@ namespace {
 using cd::test::EmulatedDisc;
 using cd::test::EmulatedReader;
 
-constexpr std::int64_t kSector = 2352;
+constexpr s64 kSector = 2352;
 
 /// The disc of the tests: three tracks of 400, 500 and 400 sectors. Tracks 2 and 3 have pregaps of 75
 /// and 150 sectors.
@@ -53,7 +54,7 @@ RipSettings wav_settings(const std::filesystem::path& dir) {
 }
 
 /// Gives the audio bytes of a WAV file, after its 44-byte header.
-std::vector<std::uint8_t> wav_audio(const std::filesystem::path& file) {
+std::vector<u8> wav_audio(const std::filesystem::path& file) {
     auto bytes = test::read_file(file);
     if (bytes.size() < 44) {
         return {};
@@ -75,7 +76,7 @@ TEST(RipSession, GapModesWriteThePlannedSectors) {
         ASSERT_EQ(report.value().tracks.size(), 3U);
         EXPECT_TRUE(report.value().ok());
         const auto plan = plan_track_files(f.disc.toc, f.info.pregaps, mode);
-        for (std::size_t i = 0; i < 3; ++i) {
+        for (usize i = 0; i < 3; ++i) {
             const auto& t = report.value().tracks[i];
             EXPECT_EQ(t.plan.first, plan[i].first);
             EXPECT_EQ(t.output,
@@ -121,7 +122,7 @@ TEST(RipSession, EncodesFlacAndRemovesWav) {
     settings.codec = media::Codec::flac;
     std::atomic<int> encodes_done{0};
     RipEvents events;
-    events.on_encode = [&](int, double, bool done, const std::string& error) {
+    events.on_encode = [&](int, f64, bool done, const std::string& error) {
         if (done && error.empty()) {
             ++encodes_done;
         }
@@ -214,7 +215,7 @@ TEST(RipSession, SuspiciousSector) {
     const auto& tracks = report.value().tracks;
     EXPECT_TRUE(tracks[0].secure());
     EXPECT_FALSE(tracks[1].secure());
-    EXPECT_EQ(tracks[1].rip.suspicious, std::vector<std::int32_t>{500});
+    EXPECT_EQ(tracks[1].rip.suspicious, std::vector<s32>{500});
     EXPECT_FALSE(report.value().ok());
 }
 
@@ -225,7 +226,7 @@ TEST(RipSession, CancelStops) {
     EmulatedReader reader(f.disc, true);
     std::atomic<bool> cancel{false};
     RipEvents events;
-    events.on_rip_progress = [&](int track, double p) {
+    events.on_rip_progress = [&](int track, f64 p) {
         if (track == 2 && p > 0.3) {
             cancel = true;
         }
@@ -279,8 +280,8 @@ TEST(DemoDisc, RipsSecurely) {
     // The pregap of track 2 is silence at the end of track 1.
     const auto audio = wav_audio(report.value().tracks[0].output);
     ASSERT_EQ(audio.size(), 1500U * 2352U);
-    EXPECT_TRUE(std::all_of(audio.end() - 75 * 2352, audio.end(), [](std::uint8_t b) { return b == 0; }));
-    EXPECT_FALSE(std::all_of(audio.begin(), audio.begin() + 2352, [](std::uint8_t b) { return b == 0; }));
+    EXPECT_TRUE(std::all_of(audio.end() - 75 * 2352, audio.end(), [](u8 b) { return b == 0; }));
+    EXPECT_FALSE(std::all_of(audio.begin(), audio.begin() + 2352, [](u8 b) { return b == 0; }));
 }
 
 /// Checks the .cdg files of a rip of the demo disc: the CD+G detection finds the demo layout, and
@@ -298,7 +299,7 @@ TEST(DemoDisc, WritesCdgFiles) {
     auto report = rip_album(reader, info, demo_album(), settings, std::nullopt);
     ASSERT_TRUE(report.ok()) << report.error().message;
     std::vector<int> seen;
-    auto cdg = rip_cdg_files(reader, info, report.value(), settings, [&](int track, double p) {
+    auto cdg = rip_cdg_files(reader, info, report.value(), settings, [&](int track, f64 p) {
         if (p >= 1.0) {
             seen.push_back(track);
         }
@@ -309,8 +310,8 @@ TEST(DemoDisc, WritesCdgFiles) {
     const auto& t = report.value().tracks[0];
     const auto file = test::read_file(cdg_file_for(t.output));
     EXPECT_EQ(cdg_file_for(t.output).filename(), "02 Laser Blue.cdg");
-    ASSERT_EQ(file.size(), static_cast<std::size_t>(t.plan.sectors()) * 96);
-    std::vector<std::uint8_t> packs(file.size() + 96);
+    ASSERT_EQ(file.size(), static_cast<usize>(t.plan.sectors()) * 96);
+    std::vector<u8> packs(file.size() + 96);
     ASSERT_TRUE(reader.read_raw(t.plan.first, 1, cd::SubchannelMode::rw, std::span(packs).first(2352 + 96)).ok());
     EXPECT_TRUE(std::equal(file.begin(), file.begin() + 96, packs.begin() + 2352));
     EXPECT_EQ(cdg.value().tracks[0].cdg_packs, t.plan.sectors() * 4);
@@ -353,8 +354,8 @@ TEST(DemoDisc, ChecksCtdb) {
     DemoSectorReader reader;
     const auto info = demo_disc_info();
     cd::CtdbAccumulator expected(info.toc);
-    std::vector<std::uint8_t> audio(cd::sector_bytes);
-    for (std::int32_t s = 0; s < info.toc.leadout; ++s) {
+    std::vector<u8> audio(cd::sector_bytes);
+    for (s32 s = 0; s < info.toc.leadout; ++s) {
         ASSERT_TRUE(reader.read(s, 1, audio, {}).ok());
         expected.add(audio);
     }
@@ -401,7 +402,7 @@ struct CtdbFixture {
     /// Calculates the entry from the expected bytes of the disc.
     explicit CtdbFixture(const Fixture& f) {
         correct.emplace(f.disc.toc, true);
-        correct->add(f.disc.bytes(0, std::int64_t{f.disc.toc.audio_leadout()} * kSector));
+        correct->add(f.disc.bytes(0, s64{f.disc.toc.audio_leadout()} * kSector));
         cd::CtdbEntry e;
         e.id = 77;
         e.confidence = 5;
@@ -413,8 +414,8 @@ struct CtdbFixture {
         e.npar = 16;
         e.stride = 5880;
         const auto first = correct->syndrome_bytes(16, 1, 0);
-        for (std::size_t i = 0; i + 1 < first.size(); i += 2) {
-            e.syndrome.push_back(static_cast<std::uint16_t>(first[i] | (first[i + 1] << 8U)));
+        for (usize i = 0; i + 1 < first.size(); i += 2) {
+            e.syndrome.push_back(static_cast<u16>(first[i] | (first[i + 1] << 8U)));
         }
         data.found = true;
         data.entries.push_back(e);
@@ -422,7 +423,7 @@ struct CtdbFixture {
 
     /// Gives the repair data function of the settings, and counts the calls.
     [[nodiscard]] auto parity(std::vector<int>& calls) const {
-        return [this, &calls](const cd::CtdbEntry& entry, int npar) -> Result<std::vector<std::uint8_t>> {
+        return [this, &calls](const cd::CtdbEntry& entry, int npar) -> Result<std::vector<u8>> {
             EXPECT_EQ(entry.id, 77);
             calls.push_back(npar);
             return correct->syndrome_bytes(npar, cd::ctdb_stride_words, 0);
@@ -446,7 +447,7 @@ TEST(RipSession, CtdbRepair) {
         ASSERT_TRUE(good.ok()) << good.error().message;
         EXPECT_FALSE(good.value().ctdb_repair.has_value());
 
-        const std::int32_t bad = mode == GapMode::leave_out ? 350 : 500;
+        const s32 bad = mode == GapMode::leave_out ? 350 : 500;
         f.disc.faults[bad] = {1000, false, true, 0};
         f.disc.faults[1100] = {1000, false, true, 0};
         std::vector<int> calls;
@@ -461,10 +462,10 @@ TEST(RipSession, CtdbRepair) {
         EXPECT_EQ(r.ctdb_repair->npar, 4);
         EXPECT_EQ(calls, std::vector<int>{4});
         EXPECT_EQ(r.ctdb_repair->words, 100U);
-        EXPECT_EQ(r.ctdb_repair->sectors, (std::vector<std::int32_t>{bad, 1100}));
+        EXPECT_EQ(r.ctdb_repair->sectors, (std::vector<s32>{bad, 1100}));
         EXPECT_NE(r.log_text.find("CTDB repair: 100 words in 2 sectors repaired with entry 77"), std::string::npos);
         ASSERT_EQ(r.tracks.size(), 3U);
-        for (std::size_t i = 0; i < 3; ++i) {
+        for (usize i = 0; i < 3; ++i) {
             const auto& t = r.tracks[i];
             const auto& g = good.value().tracks[i];
             const auto expected = f.disc.bytes(t.plan.first * kSector, t.plan.sectors() * kSector);
@@ -500,7 +501,7 @@ TEST(RipSession, CtdbRepairBeforeEncode) {
         ripped.push_back(t.number);
         EXPECT_EQ(encoded.load(), 0);  // No encode starts before all tracks are ripped.
     };
-    events.on_encode = [&](int, double, bool done, const std::string&) {
+    events.on_encode = [&](int, f64, bool done, const std::string&) {
         if (done) {
             ++encoded;
         }
@@ -518,7 +519,7 @@ TEST(RipSession, CtdbRepairFails) {
     Fixture f;
     const CtdbFixture ctdb(f);
     // Each fifth sector of the disc is wrong: more wrong words in a column than 16 rows can repair.
-    for (std::int32_t lba = 3; lba < 1300; lba += 5) {
+    for (s32 lba = 3; lba < 1300; lba += 5) {
         f.disc.faults[lba] = {1000, false, true, 0};
     }
     test::TestDir dir;
@@ -537,7 +538,7 @@ TEST(RipSession, CtdbRepairFails) {
     f.disc.faults.clear();
     f.disc.faults[500] = {1000, false, true, 0};
     settings.overwrite = true;
-    settings.ctdb_parity = [](const cd::CtdbEntry&, int) -> Result<std::vector<std::uint8_t>> {
+    settings.ctdb_parity = [](const cd::CtdbEntry&, int) -> Result<std::vector<u8>> {
         return fail(ErrorCode::io, "No network");
     };
     auto offline = rip_album(reader, f.info, f.album, settings, std::nullopt, {}, nullptr, ctdb.data);
@@ -578,7 +579,7 @@ TEST(RipSession, CtdbSubmission) {
     EXPECT_EQ(value("confirmid"), "77");
     EXPECT_EQ(value("userid"), "install-1");
     EXPECT_EQ(value("artist"), "Ann");
-    EXPECT_EQ(confirm.value().ctdb_submission->parity_file.size(), static_cast<std::size_t>(cd::ctdb_parity_bytes(16)));
+    EXPECT_EQ(confirm.value().ctdb_submission->parity_file.size(), static_cast<usize>(cd::ctdb_parity_bytes(16)));
     EXPECT_NE(confirm.value().log_text.find("CTDB submission: ready"), std::string::npos);
 
     // Not in CTDB and not in AccurateRip: no submission.

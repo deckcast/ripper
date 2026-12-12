@@ -9,6 +9,7 @@
 /// Run it on a worker thread, never on the UI thread.
 
 #include <deckcast/base/result.hpp>
+#include <deckcast/base/types.hpp>
 #include <deckcast/cd/accuraterip.hpp>
 #include <deckcast/cd/ripper.hpp>
 #include <deckcast/dub/accuraterip_db.hpp>
@@ -39,7 +40,7 @@ struct RipSettings {
     std::string name_pattern{kDefaultNamePattern};          ///< The pattern of each track file, without extension.
     std::optional<media::Codec> codec{media::Codec::flac};  ///< The encode codec. Nothing keeps the WAV files only.
     int compression_level{-1};                              ///< The codec effort. -1 gives the default.
-    std::int64_t bit_rate{0};                               ///< Bits per second for lossy codecs. 0 gives the default.
+    s64 bit_rate{0};                                        ///< Bits per second for lossy codecs. 0 gives the default.
     bool keep_wav{false};                                   ///< Keep the WAV files after a good encode.
     GapMode gap_mode{GapMode::append_to_previous};          ///< What to do with the pregaps.
     cd::RipOptions rip;                                     ///< The secure rip settings and the read offset.
@@ -48,11 +49,11 @@ struct RipSettings {
     bool write_log{true};                                   ///< Write the rip log.
     bool write_cdg{true};                                   ///< Write a .cdg file for each track of a CD+G disc.
     bool overwrite{false};                                  ///< Replace files that exist.
-    std::size_t encode_threads{0};                          ///< The encode threads. 0 uses the hardware threads.
+    usize encode_threads{0};                                ///< The encode threads. 0 uses the hardware threads.
     std::string date;                                       ///< The date of the log. Empty uses the time now (UTC).
     /// Gets the first npar rows of the CTDB repair data of an entry (see fetch_ctdb_parity()). When it
     /// is set and a CTDB entry matches the rip with errors, the rip repairs the files before the encode.
-    std::function<Result<std::vector<std::uint8_t>>(const cd::CtdbEntry& entry, int npar)> ctdb_parity;
+    std::function<Result<std::vector<u8>>(const cd::CtdbEntry& entry, int npar)> ctdb_parity;
     /// Make a CTDB submission of the rip (RipReport::ctdb_submission). Set it only when the user agrees.
     bool ctdb_submit{false};
     std::string ctdb_user_id;  ///< The CTDB identifier of the installation. Do not use personal data.
@@ -63,8 +64,8 @@ struct TrackResult {
     int number{0};                                 ///< The track number.
     TrackFile plan;                                ///< The sectors of the file.
     cd::TrackRip rip;                              ///< The secure rip of the TOC range of the track.
-    std::uint32_t file_crc32{0};                   ///< The CRC-32 of the audio in the file.
-    std::uint32_t file_crc32_skip_zero{0};         ///< The CRC-32 of the file without the zero samples.
+    u32 file_crc32{0};                             ///< The CRC-32 of the audio in the file.
+    u32 file_crc32_skip_zero{0};                   ///< The CRC-32 of the file without the zero samples.
     std::optional<cd::AccurateRipMatch> accurate;  ///< The AccurateRip result, when the database has the disc.
     std::optional<cd::CtdbTrackMatch>
         ctdb;                      ///< The CTDB result, when the database has the disc and all tracks were ripped.
@@ -79,14 +80,14 @@ struct TrackResult {
 
 /// The CTDB repair of a rip.
 struct CtdbRepairReport {
-    std::int64_t entry_id{0};           ///< The entry that matches the rip with errors.
-    int confidence{0};                  ///< The confidence of the entry.
-    std::int32_t shift{0};              ///< The shift of the entry in samples.
-    int npar{0};                        ///< The rows of repair data that were used, or 0.
-    bool repaired{false};               ///< True when the files were repaired and have the checksum of the entry.
-    std::size_t words{0};               ///< The number of repaired 16-bit words.
-    std::vector<std::int32_t> sectors;  ///< The repaired sectors (LBA), in order.
-    std::string error;                  ///< Why there was no repair, or empty.
+    s64 entry_id{0};           ///< The entry that matches the rip with errors.
+    int confidence{0};         ///< The confidence of the entry.
+    s32 shift{0};              ///< The shift of the entry in samples.
+    int npar{0};               ///< The rows of repair data that were used, or 0.
+    bool repaired{false};      ///< True when the files were repaired and have the checksum of the entry.
+    usize words{0};            ///< The number of repaired 16-bit words.
+    std::vector<s32> sectors;  ///< The repaired sectors (LBA), in order.
+    std::string error;         ///< Why there was no repair, or empty.
 };
 
 /// The result of a rip.
@@ -116,13 +117,13 @@ struct RipReport {
 /// on an encode thread (on_encode). They must return quickly.
 struct RipEvents {
     /// The rip progress of a track, 0 to 1.
-    std::function<void(int track, double progress)> on_rip_progress;
+    std::function<void(int track, f64 progress)> on_rip_progress;
     /// A track is ripped and its encode is queued.
     std::function<void(const TrackResult& track)> on_track_ripped;
     /// The encode progress of a track, 0 to 1, and its end (done true, error empty when it succeeded).
-    std::function<void(int track, double progress, bool done, const std::string& error)> on_encode;
+    std::function<void(int track, f64 progress, bool done, const std::string& error)> on_encode;
     /// The progress of the .cdg file of a track, 0 to 1 (see rip_cdg_files()).
-    std::function<void(int track, double progress)> on_cdg_progress;
+    std::function<void(int track, f64 progress)> on_cdg_progress;
 };
 
 /// Rips the album: for each track, a secure rip of its TOC range with the reader, the audio sent to
@@ -157,7 +158,7 @@ struct RipEvents {
 /// track. The progress gives the track number and 0 to 1.
 [[nodiscard]] Result<CdgReport> rip_cdg_files(RawSectorReader& reader, const DiscInfo& disc, const RipReport& rip,
                                               const RipSettings& settings,
-                                              const std::function<void(int track, double progress)>& progress = {},
+                                              const std::function<void(int track, f64 progress)>& progress = {},
                                               const std::atomic<bool>* cancel = nullptr);
 
 /// Gives the BIN file of an image rip: the folder of the name pattern (for example

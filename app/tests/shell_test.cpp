@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 The DeckCast authors
 
+#include <deckcast/base/types.hpp>
+
 #include <gtest/gtest.h>
 
 #include <filesystem>
@@ -15,9 +17,9 @@ namespace {
 /// Checks that each page has its own key, that the key finds the page, and that the table order agrees with the
 /// enumeration.
 TEST(Shell, FindsEachPageFromItsKey) {
-    for (std::size_t i = 0; i < kPageCount; ++i) {
+    for (usize i = 0; i < kPageCount; ++i) {
         const auto& info = page_infos()[i];
-        EXPECT_EQ(static_cast<std::size_t>(info.page), i);
+        EXPECT_EQ(static_cast<usize>(info.page), i);
         EXPECT_EQ(page_from_key(info.key), info.page) << info.key;
     }
     EXPECT_FALSE(page_from_key("no-such-page").has_value());

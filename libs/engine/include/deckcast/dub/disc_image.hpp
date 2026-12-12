@@ -9,6 +9,7 @@
 /// the audio rip cannot keep: CD-i, mixed-mode and other data discs. Run it on a worker thread.
 
 #include <deckcast/base/result.hpp>
+#include <deckcast/base/types.hpp>
 #include <deckcast/dub/album.hpp>
 #include <deckcast/dub/disc.hpp>
 #include <deckcast/dub/raw_reader.hpp>
@@ -34,31 +35,31 @@ enum class ImageTrackMode {
 
 /// Finds the mode of a data sector from its sync pattern and its mode byte. A sector with no sync
 /// pattern, or with another mode, gives mode1.
-[[nodiscard]] ImageTrackMode data_sector_mode(std::span<const std::uint8_t> sector) noexcept;
+[[nodiscard]] ImageTrackMode data_sector_mode(std::span<const u8> sector) noexcept;
 
 /// The settings of an image rip.
 struct ImageSettings {
     std::filesystem::path bin;  ///< The BIN file. The CUE and SUB files get the same name with their extension.
-    bool write_sub{true};    ///< Also read the raw sub-channel and write it as a SUB file (12 bytes for each channel).
-    int min_equal_reads{2};  ///< Equal reads that make a sector good. 1 reads each sector once.
-    int max_reads{8};        ///< The most reads of a sector that does not get enough equal reads.
-    std::uint32_t block_sectors{16};  ///< The sectors of each read command.
-    bool defeat_cache{true};          ///< Read far from a sector before each new read of it.
-    bool overwrite{false};            ///< Replace files that exist.
+    bool write_sub{true};     ///< Also read the raw sub-channel and write it as a SUB file (12 bytes for each channel).
+    int min_equal_reads{2};   ///< Equal reads that make a sector good. 1 reads each sector once.
+    int max_reads{8};         ///< The most reads of a sector that does not get enough equal reads.
+    u32 block_sectors{16};    ///< The sectors of each read command.
+    bool defeat_cache{true};  ///< Read far from a sector before each new read of it.
+    bool overwrite{false};    ///< Replace files that exist.
 };
 
 /// The result of an image rip.
 struct ImageReport {
-    std::filesystem::path bin;             ///< The BIN file.
-    std::filesystem::path cue;             ///< The CUE sheet.
-    std::filesystem::path sub;             ///< The SUB file, or empty.
-    std::string cue_text;                  ///< The text of the CUE sheet.
-    std::int32_t first{0};                 ///< The first sector in the image.
-    std::int32_t sectors{0};               ///< The sectors in the image.
-    std::vector<ImageTrackMode> modes;     ///< The mode of each track in the image, in TOC order.
-    std::vector<std::int32_t> suspicious;  ///< Sectors that did not get enough equal reads.
-    std::vector<std::int32_t> unreadable;  ///< Sectors that no read gave. The image has zeros there.
-    std::int64_t extra_reads{0};           ///< Sector reads after the first min_equal_reads.
+    std::filesystem::path bin;          ///< The BIN file.
+    std::filesystem::path cue;          ///< The CUE sheet.
+    std::filesystem::path sub;          ///< The SUB file, or empty.
+    std::string cue_text;               ///< The text of the CUE sheet.
+    s32 first{0};                       ///< The first sector in the image.
+    s32 sectors{0};                     ///< The sectors in the image.
+    std::vector<ImageTrackMode> modes;  ///< The mode of each track in the image, in TOC order.
+    std::vector<s32> suspicious;        ///< Sectors that did not get enough equal reads.
+    std::vector<s32> unreadable;        ///< Sectors that no read gave. The image has zeros there.
+    s64 extra_reads{0};                 ///< Sector reads after the first min_equal_reads.
     bool later_sessions_left_out{
         false};  ///< True when the disc has sessions after the first, which are not in the image.
 
@@ -79,7 +80,7 @@ struct ImageReport {
 /// sector that no read gives does not stop the rip: it is zero in the image and the report names it.
 [[nodiscard]] Result<ImageReport> rip_image(RawSectorReader& reader, const DiscInfo& disc, const AlbumMetadata& album,
                                             const ImageSettings& settings,
-                                            const std::function<void(double)>& progress = {},
+                                            const std::function<void(f64)>& progress = {},
                                             const std::atomic<bool>* cancel = nullptr);
 
 }  // namespace dc::dub

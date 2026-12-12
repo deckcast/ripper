@@ -10,6 +10,8 @@
 
 #include <deckcast/ui/ui.hpp>
 
+#include <deckcast/base/types.hpp>
+
 #include <array>
 #include <functional>
 #include <optional>
@@ -42,10 +44,10 @@ enum class Page {
 };
 
 /// The number of pages.
-inline constexpr std::size_t kPageCount = 15;
+inline constexpr usize kPageCount = 15;
 
 /// The number of tabs in the header.
-inline constexpr std::size_t kTabCount = 4;
+inline constexpr usize kTabCount = 4;
 
 /// The facts of one page.
 struct PageInfo {
@@ -102,7 +104,7 @@ public:
     Shell& operator=(const Shell&) = delete;
 
     /// Gives the content column of a page. The page owner puts its widgets in it.
-    [[nodiscard]] ui::Stack& page(Page page) noexcept { return *pages_[static_cast<std::size_t>(page)]; }
+    [[nodiscard]] ui::Stack& page(Page page) noexcept { return *pages_[static_cast<usize>(page)]; }
 
     /// Shows a page, lights its tab and its sub-tab. It does not call page_changed.
     void show(Page page);
@@ -115,7 +117,7 @@ public:
 
     /// Shows the job on the Jobs rail: a name, a state text and a fraction from 0 to 1. An empty
     /// name shows "No jobs".
-    void set_job(const std::string& name, const std::string& state, float fraction);
+    void set_job(const std::string& name, const std::string& state, f32 fraction);
 
     /// Gives the menu bar.
     [[nodiscard]] ui::MenuBar& menu_bar() noexcept { return *menu_bar_; }

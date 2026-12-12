@@ -4,6 +4,7 @@
 #include "main_window.hpp"
 
 #include <deckcast/base/path.hpp>
+#include <deckcast/base/types.hpp>
 #include <deckcast/dub/time_format.hpp>
 #include <deckcast/dub/version.hpp>
 
@@ -20,11 +21,11 @@ namespace dc::dub::app {
 namespace {
 
 /// The columns of the track table.
-enum Col : std::size_t { kNumber, kTitle, kArtist, kStart, kLength, kGap, kIsrc, kCrc, kStatus, kColumnCount };
+enum Col : usize { kNumber, kTitle, kArtist, kStart, kLength, kGap, kIsrc, kCrc, kStatus, kColumnCount };
 
 /// Gives the table columns.
 std::vector<ui::Column> track_columns() {
-    auto col = [](std::string title, float width, float flex, bool numeric) {
+    auto col = [](std::string title, f32 width, f32 flex, bool numeric) {
         ui::Column c;
         c.title = std::move(title);
         c.width = width;
@@ -80,14 +81,14 @@ std::string final_status(const TrackResult& t) {
 }
 
 /// Gives a CRC as 8 hexadecimal digits.
-std::string hex32(std::uint32_t value) {
+std::string hex32(u32 value) {
     std::array<char, 12> buffer{};
     std::snprintf(buffer.data(), buffer.size(), "%08X", static_cast<unsigned>(value));
     return buffer.data();
 }
 
 /// Reads the percentage at the end of a status text, such as "Encoding 64%", as a value from 0 to 1.
-std::optional<float> status_progress(std::string_view text) {
+std::optional<f32> status_progress(std::string_view text) {
     if (text.empty() || text.back() != '%') {
         return std::nullopt;
     }
@@ -99,7 +100,7 @@ std::optional<float> status_progress(std::string_view text) {
     if (ec != std::errc{} || ptr != end) {
         return std::nullopt;
     }
-    return static_cast<float>(std::clamp(percent, 0, 100)) / 100.0f;
+    return static_cast<f32>(std::clamp(percent, 0, 100)) / 100.0f;
 }
 
 }  // namespace
@@ -108,16 +109,16 @@ std::optional<float> status_progress(std::string_view text) {
 class MainWindow::TrackModel final : public ui::TableModel {
 public:
     /// Gives the number of rows.
-    [[nodiscard]] std::size_t row_count() const override { return rows.size(); }
+    [[nodiscard]] usize row_count() const override { return rows.size(); }
 
     /// Gives the text of a cell.
-    [[nodiscard]] std::string_view cell(std::size_t row, std::size_t column) const override {
+    [[nodiscard]] std::string_view cell(usize row, usize column) const override {
         return row < rows.size() && column < rows[row].size() ? std::string_view(rows[row][column])
                                                               : std::string_view{};
     }
 
     /// Gives the progress of a status cell that ends with a percentage, such as "Ripping 38%", or none.
-    [[nodiscard]] std::optional<float> cell_progress(std::size_t row, std::size_t column) const override {
+    [[nodiscard]] std::optional<f32> cell_progress(usize row, usize column) const override {
         if (column != kStatus) {
             return std::nullopt;
         }
@@ -241,7 +242,7 @@ void MainWindow::build() {
     genre_->on_change([this](const std::string& t) { album_.genre = t; });
     release_list_ = &album_row.emplace<ui::Dropdown>(std::vector<std::string>{"CD-TEXT"});
     release_list_->set_fixed_size({240, 0});
-    release_list_->on_change([this](std::size_t i) { choose_release(i); });
+    release_list_->on_change([this](usize i) { choose_release(i); });
 
     // The track table, with the cover of the album on its right.
     auto& table_row = page.emplace<ui::Stack>(ui::Axis::horizontal, 16.0f);
@@ -301,9 +302,9 @@ void MainWindow::build() {
     format_->on_change([this](int i) { settings_.format = static_cast<OutputFormat>(i); });
     gaps_ = &rip_row.emplace<ui::Dropdown>(
         std::vector<std::string>{"Gaps: append to previous", "Gaps: leave out", "Gaps: append to next"},
-        static_cast<std::size_t>(settings_.gap_mode));
+        static_cast<usize>(settings_.gap_mode));
     gaps_->set_fixed_size({210, 0});
-    gaps_->on_change([this](std::size_t i) { settings_.gap_mode = static_cast<GapMode>(i); });
+    gaps_->on_change([this](usize i) { settings_.gap_mode = static_cast<GapMode>(i); });
     rip_row.emplace<ui::Label>("Read offset", ui::TextRole::caption);
     offset_ = &rip_row.emplace<ui::TextField>(std::to_string(settings_.read_offset), "0");
     offset_->set_fixed_size({70, 0});
@@ -437,7 +438,7 @@ void MainWindow::apply_loaded(Result<LoadedDisc> loaded) {
 }
 
 /// Picks the album data of the release, or of CD-TEXT for the last item.
-void MainWindow::choose_release(std::size_t index) {
+void MainWindow::choose_release(usize index) {
     if (!loaded_) {
         return;
     }
@@ -508,13 +509,13 @@ void MainWindow::show_album() {
 
 /// Makes one row for each audio track, with the status of the rip.
 void MainWindow::update_rows() {
-    const std::size_t old_count = model_->rows.size();
+    const usize old_count = model_->rows.size();
     model_->rows.clear();
     model_->numbers.clear();
     if (loaded_) {
         const auto& d = loaded_->disc;
         const auto audio = d.toc.audio_tracks();
-        for (std::size_t k = 0; k < audio.size(); ++k) {
+        for (usize k = 0; k < audio.size(); ++k) {
             const auto& t = d.toc.tracks[audio[k]];
             const auto* meta = album_.track(t.number);
             std::vector<std::string> row(kColumnCount);
@@ -656,7 +657,7 @@ void MainWindow::start_rip() {
     auto events = std::make_shared<RipEvents>();
     auto last_percent = std::make_shared<std::map<int, int>>();
     auto encode_mutex = std::make_shared<std::mutex>();
-    events->on_rip_progress = [this, last_percent](int track, double p) {
+    events->on_rip_progress = [this, last_percent](int track, f64 p) {
         const int percent = static_cast<int>(p * 100.0);
         auto& last = (*last_percent)[track];
         if (percent == last && p > 0.0) {
@@ -665,9 +666,9 @@ void MainWindow::start_rip() {
         last = percent;
         post_([this, track, p] {
             track_status_[track] = "Ripping " + std::to_string(static_cast<int>(p * 100.0)) + "%";
-            const float overall = rip_track_count_ > 0 ? (static_cast<float>(ripped_tracks_) + static_cast<float>(p)) /
-                                                             static_cast<float>(rip_track_count_)
-                                                       : 0.0f;
+            const f32 overall = rip_track_count_ > 0 ? (static_cast<f32>(ripped_tracks_) + static_cast<f32>(p)) /
+                                                           static_cast<f32>(rip_track_count_)
+                                                     : 0.0f;
             progress_->set_progress(overall);
             progress_text_->set_text("Ripping track " + std::to_string(track));
             shell_->set_job(job_name(), "Track " + std::to_string(track) + " of " + std::to_string(rip_track_count_),
@@ -683,7 +684,7 @@ void MainWindow::start_rip() {
             update_rows();
         });
     };
-    events->on_encode = [this, encode_mutex](int track, double p, bool done, const std::string& error) {
+    events->on_encode = [this, encode_mutex](int track, f64 p, bool done, const std::string& error) {
         const std::lock_guard lock(*encode_mutex);
         post_([this, track, p, done, error] {
             if (done) {
@@ -695,10 +696,10 @@ void MainWindow::start_rip() {
         });
     };
 
-    events->on_cdg_progress = [this](int track, double p) {
+    events->on_cdg_progress = [this](int track, f64 p) {
         post_([this, track, p] {
             progress_text_->set_text("CD+G graphics, track " + std::to_string(track));
-            progress_->set_progress(static_cast<float>(p));
+            progress_->set_progress(static_cast<f32>(p));
         });
     };
 
@@ -735,14 +736,14 @@ void MainWindow::start_image_rip(const RipSettings& settings) {
     progress_text_->set_text("Ripping the disc image");
     set_state(State::ripping);
     auto last = std::make_shared<int>(-1);
-    auto progress = [this, last](double p) {
+    auto progress = [this, last](f64 p) {
         const int percent = static_cast<int>(p * 100.0);
         if (percent == *last) {
             return;
         }
         *last = percent;
         post_([this, p, percent] {
-            progress_->set_progress(static_cast<float>(p));
+            progress_->set_progress(static_cast<f32>(p));
             progress_text_->set_text("Disc image " + std::to_string(percent) + "%");
         });
     };
@@ -1075,7 +1076,7 @@ void MainWindow::show_sample_progress() {
                                             "Waiting",
                                             "Waiting",
                                             "Waiting"};
-    for (std::size_t i = 0; i < model_->numbers.size() && i < status.size(); ++i) {
+    for (usize i = 0; i < model_->numbers.size() && i < status.size(); ++i) {
         track_status_[model_->numbers[i]] = status[i];
         if (crc[i][0] != '\0') {
             track_crc_[model_->numbers[i]] = crc[i];

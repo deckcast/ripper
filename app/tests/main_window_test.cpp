@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 The DeckCast authors
 
+#include <deckcast/base/types.hpp>
+
 #include <gtest/gtest.h>
 
 #include <deque>
@@ -107,7 +109,7 @@ TEST(MainWindow, ShowsTrackProgressInTheStatus) {
     ASSERT_EQ(window.state(), MainWindow::State::ready);
     window.show_sample_progress();
     const auto& model = window.track_model();
-    constexpr std::size_t status_column = 8;
+    constexpr usize status_column = 8;
     EXPECT_FALSE(model.cell_progress(0, status_column).has_value());  // "Accurate (AR 24, CTDB 12)"
     ASSERT_TRUE(model.cell_progress(2, status_column).has_value());   // "Encoding 64%"
     EXPECT_FLOAT_EQ(*model.cell_progress(2, status_column), 0.64F);

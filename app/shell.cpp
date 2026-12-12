@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 The DeckCast authors
 
+#include <deckcast/base/types.hpp>
+
 #include "shell.hpp"
 
 #include <algorithm>
@@ -61,9 +63,9 @@ constexpr std::array<PageInfo, kPageCount> kPages{{
 constexpr std::array<Tab, kTabCount> kTabs{Tab::create, Tab::copy, Tab::burn, Tab::explore};
 
 /// Gives the index of a tab in kTabs. Tab::start gives 0; the callers do not use it.
-std::size_t tab_index(Tab tab) noexcept {
+usize tab_index(Tab tab) noexcept {
     const auto it = std::find(kTabs.begin(), kTabs.end(), tab);
-    return it == kTabs.end() ? 0 : static_cast<std::size_t>(it - kTabs.begin());
+    return it == kTabs.end() ? 0 : static_cast<usize>(it - kTabs.begin());
 }
 
 /// The outer column of the window. It gives the keys that no widget used to the shell, for the
@@ -97,7 +99,7 @@ const std::array<PageInfo, kPageCount>& page_infos() noexcept {
 
 /// Gives the entry of the page. The table has the pages in the order of the enumeration.
 const PageInfo& info_of(Page page) noexcept {
-    return kPages[static_cast<std::size_t>(page)];
+    return kPages[static_cast<usize>(page)];
 }
 
 /// Compares the key with the key of each page.
@@ -150,7 +152,7 @@ Shell::Shell(ui::Root& root, ShellActions actions, bool show_start) : root_(root
             auto& button = bar.emplace<ui::ToggleButton>(std::string(p.name));
             const Page page = p.page;
             button.on_change([this, page](bool) { go(page); });
-            sub_tabs_[static_cast<std::size_t>(page)] = &button;
+            sub_tabs_[static_cast<usize>(page)] = &button;
         }
         bar.set_visible(false);
         sub_bars_[tab_index(tab)] = &bar;
@@ -183,7 +185,7 @@ Shell::Shell(ui::Root& root, ShellActions actions, bool show_start) : root_(root
         column.set_align(ui::Align::stretch);
         column.set_flex(1);
         column.set_visible(false);
-        pages_[static_cast<std::size_t>(p.page)] = &column;
+        pages_[static_cast<usize>(p.page)] = &column;
     }
     build_start(show_start);
     for (const auto& p : kPages) {
@@ -308,10 +310,10 @@ void Shell::build_plan(Page page) {
 void Shell::show(Page page) {
     current_ = page;
     const auto& info = info_of(page);
-    for (std::size_t i = 0; i < kPageCount; ++i) {
-        pages_[i]->set_visible(i == static_cast<std::size_t>(page));
+    for (usize i = 0; i < kPageCount; ++i) {
+        pages_[i]->set_visible(i == static_cast<usize>(page));
         if (sub_tabs_[i] != nullptr) {
-            sub_tabs_[i]->set_on(i == static_cast<std::size_t>(page));
+            sub_tabs_[i]->set_on(i == static_cast<usize>(page));
         }
     }
     for (const Tab tab : kTabs) {
@@ -348,7 +350,7 @@ void Shell::set_devices(const std::vector<DeviceRow>& devices) {
 }
 
 /// Shows the name, the state and the bar, or "No jobs".
-void Shell::set_job(const std::string& name, const std::string& state, float fraction) {
+void Shell::set_job(const std::string& name, const std::string& state, f32 fraction) {
     const bool busy = !name.empty();
     job_name_->set_text(busy ? name : std::string("No jobs"));
     job_state_->set_text(state);

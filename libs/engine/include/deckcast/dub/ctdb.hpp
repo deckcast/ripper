@@ -9,6 +9,7 @@
 /// (deckcast/cd/ctdb.hpp).
 
 #include <deckcast/base/result.hpp>
+#include <deckcast/base/types.hpp>
 #include <deckcast/cd/ctdb.hpp>
 #include <deckcast/net/http.hpp>
 
@@ -28,8 +29,7 @@ namespace dc::dub {
 /// request and a Range header. A server that sends the whole file is also accepted. It fails with
 /// invalid_argument for an entry with no repair data address, with io when the server does not answer
 /// or gives an error status, and with parse when the answer is shorter than the rows.
-[[nodiscard]] Result<std::vector<std::uint8_t>> fetch_ctdb_parity(net::HttpClient& http, const cd::CtdbEntry& entry,
-                                                                  int npar);
+[[nodiscard]] Result<std::vector<u8>> fetch_ctdb_parity(net::HttpClient& http, const cd::CtdbEntry& entry, int npar);
 
 /// The result of a submission.
 struct CtdbSubmitOutcome {

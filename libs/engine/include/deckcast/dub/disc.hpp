@@ -8,6 +8,7 @@
 /// the Q sub-channel, and the disc IDs of AccurateRip, MusicBrainz and freedb.
 
 #include <deckcast/base/result.hpp>
+#include <deckcast/base/types.hpp>
 #include <deckcast/cd/accuraterip.hpp>
 #include <deckcast/cd/cdtext.hpp>
 #include <deckcast/cd/copy.hpp>
@@ -29,14 +30,14 @@ struct DiscInfo {
     cd::DriveIdentity drive;            ///< The drive. Empty for a disc that is not in a drive.
     cd::Toc toc;                        ///< The TOC.
     std::optional<cd::CdText> cd_text;  ///< The CD-TEXT, when the disc has it.
-    std::vector<std::int32_t> pregaps;  ///< The pregap of each audio track, in sectors. 0 when not scanned.
+    std::vector<s32> pregaps;           ///< The pregap of each audio track, in sectors. 0 when not scanned.
     std::vector<std::string> isrcs;     ///< The ISRC of each audio track, or empty.
     std::string mcn;                    ///< The catalogue number (UPC/EAN) from the Q sub-channel, or empty.
     bool gaps_scanned{false};           ///< True when the pregaps came from a scan of the Q sub-channel.
     std::string scan_note;              ///< Why the scan did not run or failed, for the log. Empty when it ran.
     cd::AccurateRipId accuraterip;      ///< The AccurateRip disc identity.
     std::string musicbrainz_id;         ///< The MusicBrainz disc ID.
-    std::uint32_t freedb_id{0};         ///< The freedb disc ID.
+    u32 freedb_id{0};                   ///< The freedb disc ID.
     std::optional<CdgFormat> cdg;       ///< The CD+G format, when the disc has CD+G graphics.
 
     /// Gives the number of the first audio track, or 0 when there is none.
@@ -69,6 +70,6 @@ struct DiscInfo {
 
 /// Tells if a drive gives C2 error pointers: it reads one sector at lba with C2 pointers. A drive
 /// that refuses the read does not give them.
-[[nodiscard]] bool drive_has_c2(cd::Drive& drive, std::int32_t lba = 0);
+[[nodiscard]] bool drive_has_c2(cd::Drive& drive, s32 lba = 0);
 
 }  // namespace dc::dub

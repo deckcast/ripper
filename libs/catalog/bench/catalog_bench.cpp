@@ -7,6 +7,7 @@
 
 #include <benchmark/benchmark.h>
 
+#include <deckcast/base/types.hpp>
 #include <deckcast/db/connection.hpp>
 
 #include <cstdint>
@@ -17,6 +18,9 @@
 
 #include "deckcast/dub/rip_catalog.hpp"
 #include "emulated_disc.hpp"
+
+using dc::s32;
+using dc::usize;
 
 namespace {
 
@@ -47,8 +51,8 @@ private:
 
 /// Rips an emulated disc of 20 short tracks into FLAC files once, and gives the record of the rip.
 dub::RipRecord rip_twenty_tracks(const std::filesystem::path& dir, dub::DiscInfo& info) {
-    std::vector<std::int32_t> starts;
-    for (std::int32_t i = 0; i < 20; ++i) {
+    std::vector<s32> starts;
+    for (s32 i = 0; i < 20; ++i) {
         starts.push_back(i * 75);
     }
     dc::cd::test::EmulatedDisc disc(starts, 20 * 75);
@@ -102,7 +106,7 @@ void BM_RipsOfDiscIn500Rips(benchmark::State& state) {
     dub::RipRecord record;
     record.tracks.resize(20);
     for (int i = 0; i < 20; ++i) {
-        record.tracks[static_cast<std::size_t>(i)].number = i + 1;
+        record.tracks[static_cast<usize>(i)].number = i + 1;
     }
     for (int disc = 0; disc < 500; ++disc) {
         record.ripped_at_ms = disc;

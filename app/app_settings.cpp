@@ -5,6 +5,7 @@
 
 #include <deckcast/base/path.hpp>
 #include <deckcast/base/settings.hpp>
+#include <deckcast/base/types.hpp>
 #include <deckcast/dub/user_dirs.hpp>
 
 #include <cstdlib>
@@ -43,7 +44,7 @@ AppSettings load_settings(const std::filesystem::path& file) {
         s.output_dir = path_from_utf8(dir);
     }
     const auto format = v.get_int("format", 0);
-    if (format >= 0 && format <= static_cast<std::int64_t>(OutputFormat::opus)) {
+    if (format >= 0 && format <= static_cast<s64>(OutputFormat::opus)) {
         s.format = static_cast<OutputFormat>(format);
     }
     if (const auto mode = parse_gap_mode(v.get_string("gap_mode", "previous"))) {

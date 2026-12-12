@@ -8,6 +8,7 @@
 /// The functions that read a disc run on a worker thread.
 
 #include <deckcast/base/result.hpp>
+#include <deckcast/base/types.hpp>
 #include <deckcast/dub/accuraterip_db.hpp>
 #include <deckcast/dub/ctdb.hpp>
 #include <deckcast/dub/disc.hpp>
@@ -56,7 +57,7 @@ public:
     /// Rips a disc image of the disc in a drive. See rip_image().
     [[nodiscard]] virtual Result<ImageReport> rip_image(const std::string& drive, const LoadedDisc& disc,
                                                         const AlbumMetadata& album, const ImageSettings& settings,
-                                                        const std::function<void(double)>& progress,
+                                                        const std::function<void(f64)>& progress,
                                                         const std::atomic<bool>* cancel) = 0;
 
     /// Gets the front cover of the album: from the Cover Art Archive for a MusicBrainz release when

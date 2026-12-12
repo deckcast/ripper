@@ -3,6 +3,7 @@
 
 #include <gtest/gtest.h>
 
+#include <deckcast/base/types.hpp>
 #include <deckcast/cd/accuraterip.hpp>
 
 #include <fstream>
@@ -18,12 +19,12 @@ namespace dc::dub {
 namespace {
 
 /// Makes a drive offset list in the AccurateRip format: 69 bytes for each drive.
-std::string make_list(const std::vector<std::pair<std::string, std::int16_t>>& drives) {
+std::string make_list(const std::vector<std::pair<std::string, s16>>& drives) {
     std::string out;
     for (const auto& [name, offset] : drives) {
         std::string record(69, '\0');
-        record[0] = static_cast<char>(static_cast<std::uint16_t>(offset) & 0xFFU);
-        record[1] = static_cast<char>(static_cast<std::uint16_t>(offset) >> 8U);
+        record[0] = static_cast<char>(static_cast<u16>(offset) & 0xFFU);
+        record[1] = static_cast<char>(static_cast<u16>(offset) >> 8U);
         record.replace(2, name.size(), name);
         out += record;
     }
@@ -104,17 +105,16 @@ TEST(DriveOffset, ListAndCache) {
 class OffsetReader final : public cd::SectorReader {
 public:
     /// Takes the disc and the correction that the drive needs.
-    OffsetReader(const cd::test::EmulatedDisc& disc, std::int32_t correction) : disc_(disc), correction_(correction) {}
+    OffsetReader(const cd::test::EmulatedDisc& disc, s32 correction) : disc_(disc), correction_(correction) {}
 
     /// Gives the disc bytes moved by the correction.
-    Result<void> read(std::int32_t lba, std::uint32_t count, std::span<std::uint8_t> audio,
-                      std::span<std::uint8_t> c2) override {
-        const std::int64_t first = std::int64_t{lba} * std::int64_t{cd::sector_bytes} - std::int64_t{correction_} * 4;
-        for (std::size_t i = 0; i < std::size_t{count} * cd::sector_bytes; ++i) {
-            audio[i] = disc_.byte_at(first + static_cast<std::int64_t>(i));
+    Result<void> read(s32 lba, u32 count, std::span<u8> audio, std::span<u8> c2) override {
+        const s64 first = s64{lba} * s64{cd::sector_bytes} - s64{correction_} * 4;
+        for (usize i = 0; i < usize{count} * cd::sector_bytes; ++i) {
+            audio[i] = disc_.byte_at(first + static_cast<s64>(i));
         }
         if (!c2.empty()) {
-            std::fill(c2.begin(), c2.end(), std::uint8_t{0});
+            std::fill(c2.begin(), c2.end(), u8{0});
         }
         return {};
     }
@@ -124,7 +124,7 @@ public:
 
 private:
     const cd::test::EmulatedDisc& disc_;
-    std::int32_t correction_;
+    s32 correction_;
 };
 
 /// Checks the key disc search: the vote is at the correction of the drive, and a disc that
@@ -137,12 +137,12 @@ TEST(DriveOffset, KeyDisc) {
     cd::AccurateRipEntry entry;
     entry.id = info.accuraterip;
     for (const auto& t : disc.toc.tracks) {
-        const auto frame = disc.bytes((std::int64_t{t.lba} + 450) * std::int64_t{cd::sector_bytes}, 588 * 4);
+        const auto frame = disc.bytes((s64{t.lba} + 450) * s64{cd::sector_bytes}, 588 * 4);
         entry.tracks.push_back({4, 0, cd::frame_checksum(frame)});
     }
     data.entries.push_back(entry);
 
-    for (const std::int32_t correction : {0, 667, -1164}) {
+    for (const s32 correction : {0, 667, -1164}) {
         SCOPED_TRACE(correction);
         OffsetReader reader(disc, correction);
         auto votes = detect_offset_with_disc(reader, disc.toc, data);

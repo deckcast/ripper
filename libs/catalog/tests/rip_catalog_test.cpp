@@ -6,6 +6,7 @@
 
 #include <gtest/gtest.h>
 
+#include <deckcast/base/types.hpp>
 #include <deckcast/db/migrate.hpp>
 #include <deckcast/db/profile.hpp>
 
@@ -66,11 +67,11 @@ std::unique_ptr<RipCatalog> memory_catalog() {
 }
 
 /// Counts the changes of a module and origin in the change log.
-std::int64_t change_count(RipCatalog& catalog, const std::string& module) {
+s64 change_count(RipCatalog& catalog, const std::string& module) {
     auto rows = catalog.library().connection().query(
         "SELECT COUNT(*) FROM dc_change WHERE module = ? AND origin = 'dub'", {module});
     EXPECT_TRUE(rows.ok());
-    return rows.ok() ? std::get<std::int64_t>(rows.value().rows.at(0).at(0)) : -1;
+    return rows.ok() ? std::get<s64>(rows.value().rows.at(0).at(0)) : -1;
 }
 
 /// Checks that the record copies the disc, the album, the settings and the result of each track.
@@ -91,7 +92,7 @@ TEST(RipCatalog, MakesTheRecordOfARip) {
     EXPECT_EQ(r.log, d.report.log);
     EXPECT_TRUE(r.ok);
     ASSERT_EQ(r.tracks.size(), 3U);
-    for (std::size_t i = 0; i < 3; ++i) {
+    for (usize i = 0; i < 3; ++i) {
         EXPECT_EQ(r.tracks[i].number, static_cast<int>(i) + 1);
         EXPECT_EQ(r.tracks[i].file, d.report.tracks[i].output);
         EXPECT_EQ(r.tracks[i].copy_crc, d.report.tracks[i].rip.crc32);
@@ -123,7 +124,7 @@ TEST(RipCatalog, AddsTheTracksAndRecordsTheRip) {
     ASSERT_EQ(back.tracks.size(), 3U);
     RipRecord expected = record;
     expected.id = added.value().id;
-    for (std::size_t i = 0; i < 3; ++i) {
+    for (usize i = 0; i < 3; ++i) {
         ASSERT_TRUE(back.tracks[i].track_id.has_value());
         expected.tracks[i].track_id = back.tracks[i].track_id;
         auto track = catalog->library().find_track(*back.tracks[i].track_id);

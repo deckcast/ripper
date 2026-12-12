@@ -5,6 +5,7 @@
 // It is for scripts, for servers without a window system, and for tests on real drives.
 
 #include <deckcast/base/path.hpp>
+#include <deckcast/base/types.hpp>
 #include <deckcast/cd/drive.hpp>
 #include <deckcast/dub/accuraterip_db.hpp>
 #include <deckcast/dub/album.hpp>
@@ -33,6 +34,11 @@
 
 #include "about_info.hpp"
 #include "options.hpp"
+
+using dc::f64;
+using dc::s32;
+using dc::u16;
+using dc::usize;
 
 namespace {
 
@@ -88,7 +94,7 @@ void print_info(const dub::DiscInfo& disc, const dub::AlbumMetadata& album,
     std::printf("CTDB TOC: %s\n", dc::cd::ctdb_toc(disc.toc).c_str());
     std::printf("\nTrack  Start      Length     Pregap     ISRC          Title\n");
     const auto audio = disc.toc.audio_tracks();
-    for (std::size_t k = 0; k < audio.size(); ++k) {
+    for (usize k = 0; k < audio.size(); ++k) {
         const auto& t = disc.toc.tracks[audio[k]];
         const auto* meta = album.track(t.number);
         std::printf("%5d  %-9s  %-9s  %-9s  %-12s  %s\n", t.number, dub::format_sector_time(t.lba).c_str(),
@@ -99,7 +105,7 @@ void print_info(const dub::DiscInfo& disc, const dub::AlbumMetadata& album,
     }
     if (!releases.empty()) {
         std::printf("\nMusicBrainz releases (use --release N):\n");
-        for (std::size_t i = 0; i < releases.size(); ++i) {
+        for (usize i = 0; i < releases.size(); ++i) {
             const auto& r = releases[i];
             std::printf("%3zu. %s - %s (%s %s, %s) %.0f%%\n", i + 1, r.artist.c_str(), r.title.c_str(), r.date.c_str(),
                         r.country.c_str(), r.label.c_str(), r.score * 100.0);
@@ -164,10 +170,10 @@ int rip_disc_image(dc::cd::Drive& drive, const dub::DiscInfo& disc, const dub::A
     image.max_reads = o.settings.rip.max_reads;
     image.overwrite = o.settings.overwrite;
     dub::DriveRawReader reader(drive);
-    std::function<void(double)> progress;
+    std::function<void(f64)> progress;
     if (!o.quiet) {
         note("Ripping a disc image (" + disc.kind() + ") to " + bin.value().string());
-        progress = [](double p) { std::fprintf(stderr, "\rImage: %3.0f%%", p * 100.0); };
+        progress = [](f64 p) { std::fprintf(stderr, "\rImage: %3.0f%%", p * 100.0); };
     }
     std::signal(SIGINT, on_interrupt);
     auto report = dub::rip_image(reader, disc, album, image, progress, &g_cancel);
@@ -194,7 +200,7 @@ int rip_disc_image(dc::cd::Drive& drive, const dub::DiscInfo& disc, const dub::A
 
 /// Gives the read offset of the drive from the AccurateRip drive offset list (with its cache file),
 /// or nothing when the drive is not in the list or there is no list.
-std::optional<std::int32_t> listed_offset(dc::net::HttpClient& http, const dc::cd::DriveIdentity& drive, bool quiet) {
+std::optional<s32> listed_offset(dc::net::HttpClient& http, const dc::cd::DriveIdentity& drive, bool quiet) {
     auto list = dub::load_drive_offsets(&http, dub::drive_offsets_file());
     if (!list.ok()) {
         if (!quiet) {
@@ -206,7 +212,7 @@ std::optional<std::int32_t> listed_offset(dc::net::HttpClient& http, const dc::c
 }
 
 /// Writes a signed offset, for example "+30" or "-1164".
-std::string signed_text(std::int32_t value) {
+std::string signed_text(s32 value) {
     return (value > 0 ? "+" : "") + std::to_string(value);
 }
 
@@ -300,7 +306,7 @@ int run(const dub::cli::Options& options) {
     }
     auto& drive = opened.value();
     if (o.read_speed) {
-        if (auto ok = drive.set_speed(static_cast<std::uint16_t>(*o.read_speed)); !ok.ok()) {
+        if (auto ok = drive.set_speed(static_cast<u16>(*o.read_speed)); !ok.ok()) {
             note("The drive kept its own speed: " + ok.error().message);
         }
     }
@@ -400,7 +406,7 @@ int run(const dub::cli::Options& options) {
     std::mutex print_mutex;
     dub::RipEvents events;
     if (!o.quiet) {
-        events.on_rip_progress = [&](int track, double p) {
+        events.on_rip_progress = [&](int track, f64 p) {
             const std::lock_guard lock(print_mutex);
             std::fprintf(stderr, "\rTrack %2d: %3.0f%%", track, p * 100.0);
         };
@@ -445,9 +451,9 @@ int run(const dub::cli::Options& options) {
     bool cdg_ok = true;
     if (disc.value().cdg && settings.write_cdg) {
         dub::DriveRawReader raw(drive);
-        std::function<void(int, double)> cdg_progress;
+        std::function<void(int, f64)> cdg_progress;
         if (!o.quiet) {
-            cdg_progress = [](int track, double p) {
+            cdg_progress = [](int track, f64 p) {
                 std::fprintf(stderr, "\rCD+G track %2d: %3.0f%%", track, p * 100.0);
             };
         }

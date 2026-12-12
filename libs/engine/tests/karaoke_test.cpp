@@ -3,6 +3,7 @@
 
 #include <gtest/gtest.h>
 
+#include <deckcast/base/types.hpp>
 #include "deckcast/dub/karaoke.hpp"
 #include "raw_disc.hpp"
 #include "test_dir.hpp"
@@ -15,7 +16,7 @@ namespace {
 using test::RawDisc;
 using test::TestDir;
 
-constexpr std::int32_t kSectors = 3000;
+constexpr s32 kSectors = 3000;
 
 /// Makes a TOC of two audio tracks: 0 to 1500 and 1500 to the end.
 cd::Toc two_tracks() {
@@ -31,7 +32,7 @@ cd::Toc two_tracks() {
 }
 
 /// Gives the packs of sectors first to end of all packs.
-std::vector<std::uint8_t> packs_of(const std::vector<std::uint8_t>& packs, std::int32_t first, std::int32_t end) {
+std::vector<u8> packs_of(const std::vector<u8>& packs, s32 first, s32 end) {
     return {packs.begin() + first * 96, packs.begin() + end * 96};
 }
 
@@ -75,9 +76,8 @@ TEST(Karaoke, WritesACdgFileForEachTrack) {
     const std::vector<std::filesystem::path> outputs{cdg_file_for(dir.path() / "01 One.flac"),
                                                      cdg_file_for(dir.path() / "02 Two.flac")};
     EXPECT_EQ(outputs[0].filename(), "01 One.cdg");
-    std::vector<double> last(2, 0.0);
-    auto report =
-        rip_cdg(raw, two_tracks(), *format, files, outputs, {}, [&](std::size_t f, double p) { last[f] = p; });
+    std::vector<f64> last(2, 0.0);
+    auto report = rip_cdg(raw, two_tracks(), *format, files, outputs, {}, [&](usize f, f64 p) { last[f] = p; });
     ASSERT_TRUE(report.ok()) << report.error().message;
     ASSERT_EQ(report.value().tracks.size(), 2U);
     EXPECT_EQ(report.value().dropped(), 0);
@@ -86,7 +86,7 @@ TEST(Karaoke, WritesACdgFileForEachTrack) {
     EXPECT_EQ(test::read_file(outputs[0]), packs_of(packs, 0, 1400));
     // The last 7 packs of the disc have their delayed symbols in the lead-out, so they are zero.
     auto expected = packs_of(packs, 1400, kSectors);
-    std::fill(expected.end() - 7 * 24, expected.end(), std::uint8_t{0});
+    std::fill(expected.end() - 7 * 24, expected.end(), u8{0});
     EXPECT_EQ(test::read_file(outputs[1]), expected);
     EXPECT_DOUBLE_EQ(last[0], 1.0);
     EXPECT_DOUBLE_EQ(last[1], 1.0);
@@ -113,10 +113,9 @@ TEST(Karaoke, RepairsAndDropsBadPacks) {
     ASSERT_EQ(file.size(), 1500U * 96);
     EXPECT_TRUE(std::equal(file.begin(), file.begin() + 800 * 96, packs.begin()));
     // Byte 30 of the sector is in pack 1 of sector 800.
-    const std::size_t bad = (800 * 4 + 1) * 24;
-    EXPECT_TRUE(std::all_of(file.begin() + static_cast<std::ptrdiff_t>(bad),
-                            file.begin() + static_cast<std::ptrdiff_t>(bad + 24),
-                            [](std::uint8_t b) { return b == 0; }));
+    const usize bad = (800 * 4 + 1) * 24;
+    EXPECT_TRUE(std::all_of(file.begin() + static_cast<ssize>(bad), file.begin() + static_cast<ssize>(bad + 24),
+                            [](u8 b) { return b == 0; }));
 }
 
 /// Checks the errors: files that exist, a wrong number of outputs, a read error, and cancel.

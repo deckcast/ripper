@@ -3,6 +3,8 @@
 
 #include "deckcast/dub/disc.hpp"
 
+#include <deckcast/base/types.hpp>
+
 #include <algorithm>
 
 namespace dc::dub {
@@ -10,7 +12,7 @@ namespace dc::dub {
 namespace {
 
 /// The sectors of the lead-in before LBA 0, which MusicBrainz offsets include.
-constexpr std::int32_t kLeadIn = 150;
+constexpr s32 kLeadIn = 150;
 
 }  // namespace
 
@@ -104,7 +106,7 @@ Result<DiscInfo> identify_disc(const cd::Toc& toc, const cd::QSource& q, std::op
     }
     // scan_layout gives the audio tracks of the first session in order.
     const auto& tracks = layout.value().tracks;
-    for (std::size_t i = 0; i < tracks.size() && i < audio.size(); ++i) {
+    for (usize i = 0; i < tracks.size() && i < audio.size(); ++i) {
         info.pregaps[i] = tracks[i].pregap;
         info.isrcs[i] = tracks[i].isrc;
     }
@@ -144,8 +146,8 @@ Result<DiscInfo> read_disc(cd::Drive& drive, const cd::ScanOptions& scan, const 
 }
 
 /// Sends one READ CD with C2 pointers and checks that it succeeds.
-bool drive_has_c2(cd::Drive& drive, std::int32_t lba) {
-    std::vector<std::uint8_t> buffer(cd::read_cd_sector_size(cd::C2Mode::pointers, cd::SubchannelMode::none));
+bool drive_has_c2(cd::Drive& drive, s32 lba) {
+    std::vector<u8> buffer(cd::read_cd_sector_size(cd::C2Mode::pointers, cd::SubchannelMode::none));
     return drive.read_audio(lba, 1, cd::C2Mode::pointers, cd::SubchannelMode::none, buffer).ok();
 }
 

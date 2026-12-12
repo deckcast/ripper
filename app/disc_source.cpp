@@ -3,6 +3,7 @@
 
 #include "disc_source.hpp"
 
+#include <deckcast/base/types.hpp>
 #include <deckcast/cd/drive.hpp>
 #include <deckcast/dub/cover_art.hpp>
 #include <deckcast/dub/demo_disc.hpp>
@@ -104,7 +105,7 @@ public:
 
     /// Opens the drive again and rips the image.
     Result<ImageReport> rip_image(const std::string& drive, const LoadedDisc& disc, const AlbumMetadata& album,
-                                  const ImageSettings& settings, const std::function<void(double)>& progress,
+                                  const ImageSettings& settings, const std::function<void(f64)>& progress,
                                   const std::atomic<bool>* cancel) override {
         auto opened = cd::Drive::open(drive);
         if (!opened.ok()) {
@@ -162,7 +163,7 @@ public:
 
     /// Rips an image of the demo disc.
     Result<ImageReport> rip_image(const std::string& /*drive*/, const LoadedDisc& disc, const AlbumMetadata& album,
-                                  const ImageSettings& settings, const std::function<void(double)>& progress,
+                                  const ImageSettings& settings, const std::function<void(f64)>& progress,
                                   const std::atomic<bool>* cancel) override {
         DemoSectorReader reader(delay_us_);
         return dub::rip_image(reader, disc.disc, album, settings, progress, cancel);
@@ -196,18 +197,18 @@ Result<CoverArt> demo_cover() {
     ui::Image image;
     image.width = kSide;
     image.height = kSide;
-    image.pixels.resize(static_cast<std::size_t>(kSide) * kSide);
+    image.pixels.resize(static_cast<usize>(kSide) * kSide);
     // Signal orange, laser blue, stage mint, on-air red and tag amber: the track titles of the demo.
     const std::array<ui::Color, 5> rings{ui::Color::hex(0xFF5A1F), ui::Color::hex(0x4D8DFF), ui::Color::hex(0x2EE6A6),
                                          ui::Color::hex(0xFF3B5C), ui::Color::hex(0xFFC21A)};
     for (int y = 0; y < kSide; ++y) {
         for (int x = 0; x < kSide; ++x) {
-            const float dx = static_cast<float>(x) - kSide * 0.5F;
-            const float dy = static_cast<float>(y) - kSide * 0.5F;
-            const float r = std::sqrt(dx * dx + dy * dy);
-            const auto ring = static_cast<std::size_t>(r / 26.0F);
+            const f32 dx = static_cast<f32>(x) - kSide * 0.5F;
+            const f32 dy = static_cast<f32>(y) - kSide * 0.5F;
+            const f32 r = std::sqrt(dx * dx + dy * dy);
+            const auto ring = static_cast<usize>(r / 26.0F);
             const bool line = ring < rings.size() && std::fmod(r, 26.0F) < 14.0F;
-            image.pixels[static_cast<std::size_t>(y) * kSide + static_cast<std::size_t>(x)] =
+            image.pixels[static_cast<usize>(y) * kSide + static_cast<usize>(x)] =
                 line ? rings[ring] : ui::Color::hex(0x0E0F13);
         }
     }

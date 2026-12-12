@@ -8,6 +8,7 @@
 /// .cdg file next to the audio file of each track (the MP3+G and FLAC+G form). Run it on a worker thread.
 
 #include <deckcast/base/result.hpp>
+#include <deckcast/base/types.hpp>
 #include <deckcast/cd/cdg.hpp>
 #include <deckcast/cd/toc.hpp>
 #include <deckcast/dub/gap_plan.hpp>
@@ -27,7 +28,7 @@ namespace dc::dub {
 struct CdgFormat {
     cd::SubchannelMode subchannel{cd::SubchannelMode::raw};  ///< The sub-channel of the reads: raw or rw.
     cd::RwLayout layout{cd::RwLayout::packs};                ///< The form of the R to W data.
-    std::size_t cdg_packs{0};                                ///< The CD+G packs with good parity in the sample.
+    usize cdg_packs{0};                                      ///< The CD+G packs with good parity in the sample.
 };
 
 /// Looks for CD+G graphics: it reads sample_sectors sectors with the sub-channel at some places in
@@ -35,7 +36,7 @@ struct CdgFormat {
 /// first, then the R to W data of the drive. It gives nothing when the disc has no CD+G graphics, or
 /// the drive cannot read the sub-channel.
 [[nodiscard]] std::optional<CdgFormat> detect_cdg(RawSectorReader& reader, const cd::Toc& toc,
-                                                  std::int32_t sample_sectors = 300);
+                                                  s32 sample_sectors = 300);
 
 /// The settings of a CD+G rip.
 struct CdgSettings {
@@ -47,10 +48,10 @@ struct CdgSettings {
 struct CdgTrack {
     int number{0};               ///< The track number.
     std::filesystem::path file;  ///< The .cdg file.
-    std::int64_t packs{0};       ///< All packs in the file: 4 for each sector of the track file.
-    std::int64_t cdg_packs{0};   ///< The CD+G graphics packs.
-    std::int64_t repaired{0};    ///< Packs with bad parity that a new read made good.
-    std::int64_t dropped{0};     ///< Packs with bad parity after all reads. The file has zeros there.
+    s64 packs{0};                ///< All packs in the file: 4 for each sector of the track file.
+    s64 cdg_packs{0};            ///< The CD+G graphics packs.
+    s64 repaired{0};             ///< Packs with bad parity that a new read made good.
+    s64 dropped{0};              ///< Packs with bad parity after all reads. The file has zeros there.
 };
 
 /// The result of a CD+G rip.
@@ -58,7 +59,7 @@ struct CdgReport {
     std::vector<CdgTrack> tracks;  ///< One for each track file, in order.
 
     /// Gives the packs with bad parity of all tracks.
-    [[nodiscard]] std::int64_t dropped() const noexcept;
+    [[nodiscard]] s64 dropped() const noexcept;
 };
 
 /// Gives the .cdg file of an audio file: the same name with the extension .cdg.
@@ -75,7 +76,7 @@ struct CdgReport {
                                         std::span<const TrackFile> files,
                                         std::span<const std::filesystem::path> outputs,
                                         const CdgSettings& settings = {},
-                                        const std::function<void(std::size_t, double)>& progress = {},
+                                        const std::function<void(usize, f64)>& progress = {},
                                         const std::atomic<bool>* cancel = nullptr);
 
 }  // namespace dc::dub

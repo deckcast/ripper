@@ -5,13 +5,14 @@
 
 #include <vector>
 
+#include <deckcast/base/types.hpp>
 #include "deckcast/dub/gap_plan.hpp"
 
 namespace dc::dub {
 namespace {
 
 /// Makes a TOC with audio tracks at the starts and a lead-out.
-cd::Toc make_toc(const std::vector<std::int32_t>& starts, std::int32_t leadout) {
+cd::Toc make_toc(const std::vector<s32>& starts, s32 leadout) {
     cd::Toc toc;
     int number = 1;
     for (const auto lba : starts) {
@@ -27,7 +28,7 @@ cd::Toc make_toc(const std::vector<std::int32_t>& starts, std::int32_t leadout) 
 /// Checks the files of append to previous: the TOC ranges.
 TEST(GapPlan, AppendToPrevious) {
     const auto toc = make_toc({0, 10000, 20000}, 30000);
-    const std::vector<std::int32_t> pregaps{0, 150, 300};
+    const std::vector<s32> pregaps{0, 150, 300};
     const auto files = plan_track_files(toc, pregaps, GapMode::append_to_previous);
     ASSERT_EQ(files.size(), 3U);
     EXPECT_EQ(files[0].first, 0);
@@ -44,7 +45,7 @@ TEST(GapPlan, AppendToPrevious) {
 /// Checks that leave out drops the pregap of the next track from the end of each file.
 TEST(GapPlan, LeaveOut) {
     const auto toc = make_toc({0, 10000, 20000}, 30000);
-    const std::vector<std::int32_t> pregaps{0, 150, 300};
+    const std::vector<s32> pregaps{0, 150, 300};
     const auto files = plan_track_files(toc, pregaps, GapMode::leave_out);
     ASSERT_EQ(files.size(), 3U);
     EXPECT_EQ(files[0].end, 10000 - 150);
@@ -56,7 +57,7 @@ TEST(GapPlan, LeaveOut) {
 /// Checks that append to next moves the pregap to the start of the file of its track.
 TEST(GapPlan, AppendToNext) {
     const auto toc = make_toc({0, 10000, 20000}, 30000);
-    const std::vector<std::int32_t> pregaps{0, 150, 300};
+    const std::vector<s32> pregaps{0, 150, 300};
     const auto files = plan_track_files(toc, pregaps, GapMode::append_to_next);
     ASSERT_EQ(files.size(), 3U);
     EXPECT_EQ(files[0].first, 0);
@@ -71,7 +72,7 @@ TEST(GapPlan, AppendToNext) {
 /// Checks that the pregap of track 1, a missing pregap and a pregap longer than a track are safe.
 TEST(GapPlan, BadPregapsAreLimited) {
     const auto toc = make_toc({0, 500, 1000}, 1500);
-    const std::vector<std::int32_t> pregaps{75, 9999};
+    const std::vector<s32> pregaps{75, 9999};
     const auto files = plan_track_files(toc, pregaps, GapMode::append_to_next);
     ASSERT_EQ(files.size(), 3U);
     EXPECT_EQ(files[0].first, 0);
