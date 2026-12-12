@@ -104,6 +104,7 @@ Core does not build file systems and does not write data discs at this time.
 | 5 | Convert images between formats. Checksum files (MD5, SHA-1, SHA-256) | `dub-re-buster` |
 | 6 | Compressed and virtual disk images: CSO, ZSO, GZ, ZIP, VHD, VHDX, VMDK, VDI, QCOW2, DMG | `dub-re-buster` |
 | 7 | Discovery: write test data and examine the surface of the disc. Speed graph | `dub-re-imgburn` (Discovery) |
+| 8 | Forensics, in core so that other programs can use it: deleted files in FAT, exFAT, NTFS, HFS, HFS+, ext and APFS, sessions and tracks that a later session hides or writes over, lost files found by their headers in free space, and forensic images (E01, Ex01, L01). Read only: Dub never writes to the source. See `external/core/docs/specs/disc-storage.md` | `dub-re-buster` |
 
 ## Milestone 5: floppies (reference design: `dub-re-wimg`)
 
@@ -151,7 +152,6 @@ Core has the DDP 2.00 fileset, the PQ sheet and the export of a mastered album (
 
 - SACD authoring (`dub-re-psa`): the DSD tools are licensed and not available. The rule checker and the CD layer can come later.
 - CD+G authoring (`dub-re-kbpro`): this belongs to DeckCast Vox. Dub writes CD+G discs only.
-- Deleted-file recovery and forensic images (E01) from `dub-re-buster`.
 - Vendor commands to change the DVD book type and disc changers from `dub-re-imgburn`.
 - Self-extracting floppy images from `dub-re-wimg`: they are Windows programs.
 
